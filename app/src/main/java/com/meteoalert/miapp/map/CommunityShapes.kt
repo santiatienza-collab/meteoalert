@@ -15,6 +15,13 @@ data class GeoBounds(val north: Double, val east: Double, val south: Double, val
     val centerLon get() = (east + west) / 2
     fun intersects(o: GeoBounds) = !(o.west > east || o.east < west || o.south > north || o.north < south)
     fun contains(lat: Double, lon: Double) = lat <= north && lat >= south && lon <= east && lon >= west
+
+    /** Caja ampliada para incluir [pts] (lat, lon) con [margin] grados de aire alrededor de ellos. */
+    fun including(pts: List<Pair<Double, Double>>, margin: Double = 0.0): GeoBounds {
+        var n = north; var e = east; var s = south; var w = west
+        for ((la, lo) in pts) { n = maxOf(n, la + margin); s = minOf(s, la - margin); e = maxOf(e, lo + margin); w = minOf(w, lo - margin) }
+        return GeoBounds(n, e, s, w)
+    }
 }
 
 /**

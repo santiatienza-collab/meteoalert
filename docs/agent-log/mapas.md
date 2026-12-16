@@ -37,3 +37,10 @@
 - Reales: MapScreen convierte WeatherAlert.type.name -> typeKey (SNOW/COLD se normalizan a SNOW_COLD); cuando WeatherAlert tenga lat/lon (feeds3) basta pasarlos a MapAlert.
 - Tests: AlertIconsTest (alias, claves desconocidas, 15 tipos, agrupacion, muestras de debug).
 - Pendiente: iconos revisados solo a ojo en el movil (WIND/FOG/WAVES se distinguen pero son parecidos a tamano muy pequeno); textos de la hoja a strings.xml (ui); el relleno de comunidades solo usa severidad total, no por tipo oculto.
+
+## Iteracion 5 (maps4): oleaje en el mar, icono AIR/DUST, prevision en la barra de tiempo
+- ESTADO: build + tests OK. NO verificado en el movil: el dispositivo se desconecto de adb durante el trabajo (sin emulador). Solo hay captura "antes" (scratchpad m4_antes0.png: oleaje dentro de las pildoras, AIR = "PM"). Pendiente de revisar visualmente: marinos en el mar, iconos AIR/DUST a 16-20 dp, barra con previsión.
+- Marinos (WAVES/SWELL/COASTAL via AlertIcons.normalize): MarineAlerts.resolve(alerts, shapes) -> sin lat/lon, o con punto en tierra, usa CoastalFallback.points (por comunidad, test: ninguno dentro de ccaa.geojson); interior = se descarta. AlertGrouping.split -> (grupos de tierra, marinos). AlertGlyphsOverlay.marine: icono suelto con ondas concentricas en el punto, a cualquier zoom, declutter propio (+N entre marinos), las pildoras de tierra los esquivan. Toque -> comunidad (mismo callback). Comunidad seleccionada: encuadre = bounds + puntos de mar (+0,25 grados).
+- Iconos: AIR = mascarilla con pliegues + particulas; DUST = medio sol velado sobre puntos.
+- Prevision: map/Forecast.kt (ForecastCell/ForecastGrid, PrecipScale, ForecastField bilineal, ForecastRaster, Timeline, ForecastDemo), map/ForecastOverlay.kt (1 bitmap suavizado por hora). WeatherMap(forecast: ForecastGrid? = null). Barra unica radar + 3 frames, muesca/etiqueta "Ahora", insignia "Previsión", play recorre todo; forecast null = solo radar. Demo: pulsacion larga en la marca activa un frente sintetico.
+- Strings nuevas (ui): radar_forecast, radar_now.

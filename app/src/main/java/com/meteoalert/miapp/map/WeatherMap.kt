@@ -22,6 +22,8 @@ import android.view.MotionEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
@@ -268,6 +270,8 @@ fun WeatherMap(
     onBarHeight: (androidx.compose.ui.unit.Dp) -> Unit = {},
     /** Ms por fotograma del radar (ver [RADAR_FRAME_MS]). */
     radarFrameMs: Long = RADAR_FRAME_MS,
+    /** Previsión de lluvia (+1..+3 h) que se añade tras el radar real en la línea de tiempo; null = solo radar. */
+    forecast: ForecastGrid? = null,
 ) {
     val ctx = LocalContext.current
     var zoom by remember { mutableStateOf(5.0) }
@@ -295,10 +299,11 @@ fun WeatherMap(
     val alertOverlay = remember { DotsOverlay() }
     val tempOverlay = remember { DotsOverlay(minSepDp = 34f).also { it.avoid = alertOverlay } }
     val meOverlay = remember { DotsOverlay() }
+    val forecastOverlay = remember { ForecastOverlay() }
 
     DisposableEffect(map) {
         // Alertas antes que temperaturas: las temperaturas evitan los puntos de alerta ya pintados.
-        map.overlays.add(communitiesOverlay); map.overlays.add(glyphOverlay); map.overlays.add(alertOverlay); map.overlays.add(tempOverlay); map.overlays.add(meOverlay)
+        map.overlays.add(0, forecastOverlay); map.overlays.add(communitiesOverlay); map.overlays.add(glyphOverlay); map.overlays.add(alertOverlay); map.overlays.add(tempOverlay); map.overlays.add(meOverlay)
         map.onResume()
         onDispose { map.onPause(); map.onDetach() }
     }
@@ -350,10 +355,14 @@ fun WeatherMap(
 
     // Iconos de alerta por tipo: agrupación y anclas (punto de la comunidad que cae dentro de su contorno).
     val useGlyphs = mapAlerts.isNotEmpty()
+    // Marinos siempre en el mar: sin lat/lon (o en tierra) se usa el punto de CoastalFallback de su comunidad.
+    val resolvedAlerts = remember(mapAlerts, shapes) { MarineAlerts.resolve(mapAlerts, shapes) }
     val alertsNow by rememberUpdatedState(alerts)
     val onAlertClickNow by rememberUpdatedState(onAlertClick)
-    LaunchedEffect(mapAlerts, hiddenAlertTypes, showAlerts, selectedCommunityId, shapes, topControlsPx, barPx, bottomInset) {
-        glyphOverlay.groups = if (showAlerts) AlertGrouping.group(mapAlerts, hiddenAlertTypes) else emptyList()
+    LaunchedEffect(resolvedAlerts, hiddenAlertTypes, showAlerts, selectedCommunityId, shapes, topControlsPx, barPx, bottomInset) {
+        val (land, sea) = AlertGrouping.split(resolvedAlerts, hiddenAlertTypes)
+        glyphOverlay.groups = if (showAlerts) land else emptyList()
+        glyphOverlay.marine = if (showAlerts) sea else emptyList()
         glyphOverlay.anchors = com.meteoalert.miapp.data.Communities.all.associate { c ->
             val sh = shapes?.firstOrNull { it.id == c.id }
             val p = if (sh == null || sh.contains(c.lat, c.lon)) c.lat to c.lon else sh.bounds.centerLat to sh.bounds.centerLon
@@ -372,12 +381,17 @@ fun WeatherMap(
 
     // Cámara: seguir la selección (externa o por toque). Al deseleccionar vuelve a la vista general.
     var lastSelected by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(selectedCommunityId, shapes) {
+    val selectedSea = remember(resolvedAlerts, hiddenAlertTypes, showAlerts, selectedCommunityId) {
+        if (!showAlerts || selectedCommunityId == null) emptyList()
+        else AlertGrouping.split(resolvedAlerts.filter { it.communityId == selectedCommunityId }, hiddenAlertTypes).second.map { it.lat!! to it.lon!! }
+    }
+    LaunchedEffect(selectedCommunityId, shapes, selectedSea) {
         val id = selectedCommunityId
         val sh = id?.let { i -> shapes?.firstOrNull { it.id == i } }
         if (id != null && sh != null) {
             userTouched = true
-            frame(sh.bounds, true, extraNow, COMMUNITY_MAX_ZOOM)
+            // El encuadre incluye los puntos de mar de la comunidad (con un margen), para no perder los avisos marinos.
+            frame(sh.bounds.including(selectedSea, 0.25), true, extraNow, COMMUNITY_MAX_ZOOM)
         } else if (id == null && lastSelected != null) {
             frame(spainBounds, true, 0f, MAX_ZOOM)
         }
@@ -425,9 +439,29 @@ fun WeatherMap(
             delay(5 * 60_000L)
         }
     }
-    LaunchedEffect(playing, frames, radarVisible, radarFrameMs) {
-        val n = frames?.frames?.size ?: 0
-        while (playing && radarVisible && n > 1) {
+    // Línea de tiempo unificada: radar real (pasado) + previsión (+1..+3 h).
+    val timeline = remember(frames, forecast) {
+        frames?.let { ix -> Timeline.build(ix.frames.map { it.time * 1000 }, forecast, ix.frames.indexOfFirst { it.nowcast }.let { if (it < 0) ix.frames.size else it }) }
+    }
+    val lastIdx = ((timeline?.frames?.size ?: 1) - 1).coerceAtLeast(0)
+    val idxC = idx.coerceIn(0, lastIdx)
+    val curFrame = timeline?.frames?.getOrNull(idxC)
+    LaunchedEffect(forecast) {
+        val g = forecast
+        val r = if (g == null) emptyMap() else withContext(Dispatchers.Default) {
+            (1..g.hours.coerceAtMost(3)).mapNotNull { h -> ForecastRaster.render(g, h)?.let { h to it } }.toMap()
+        }
+        forecastOverlay.setRasters(r)
+        map.invalidate()
+    }
+    LaunchedEffect(curFrame, opacity) {
+        forecastOverlay.hour = if (curFrame?.forecast == true) curFrame.hour else 0
+        forecastOverlay.opacity = opacity.coerceAtLeast(0.5f)
+        map.invalidate()
+    }
+    LaunchedEffect(playing, timeline, radarVisible, radarFrameMs) {
+        val n = timeline?.frames?.size ?: 0
+        while (playing && (radarVisible || timeline?.hasForecast == true) && n > 1) {
             delay(radarFrameMs)
             idx = (idx + 1) % n
         }
@@ -514,8 +548,10 @@ fun WeatherMap(
                         Text(stringResource(if (failed) R.string.radar_unavailable else R.string.radar_loading), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
                     }
                 } else {
-                    val cur = f.frames.getOrNull(idx)
-                    val t = cur?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it.time * 1000)) }
+                    val tl = timeline ?: Timeline.build(emptyList(), null)
+                    val cur = f.frames.getOrNull(idxC)
+                    val isFc = curFrame?.forecast == true
+                    val t = curFrame?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it.timeMs)) }
                     val opacityDesc = stringResource(R.string.radar_opacity_desc)
                     val thin = remember { MutableInteractionSource() }
                     val col = MaterialTheme.colorScheme.primary
@@ -539,17 +575,38 @@ fun WeatherMap(
                                 }
                             }
                             Text(
-                                if (radarVisible) t.orEmpty() + if (cur?.nowcast == true) "*" else "" else stringResource(R.string.radar_zoom_out),
-                                style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 6.dp),
+                                if (isFc || radarVisible) t.orEmpty() + if (cur?.nowcast == true) "*" else "" else stringResource(R.string.radar_zoom_out),
+                                style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(start = 6.dp, end = if (isFc) 4.dp else 6.dp),
                             )
-                            Slider(
-                                value = idx.toFloat(),
-                                onValueChange = { playing = false; idx = it.toInt() },
-                                valueRange = 0f..(f.frames.size - 1).coerceAtLeast(1).toFloat(),
-                                modifier = Modifier.weight(1f).height(32.dp),
-                                thumb = { SliderDefaults.Thumb(thin, thumbSize = DpSize(14.dp, 14.dp)) },
-                                track = { st -> SliderDefaults.Track(st, Modifier.height(4.dp), thumbTrackGapSize = 0.dp, trackInsideCornerSize = 0.dp, drawStopIndicator = null) },
-                            )
+                            if (isFc) {
+                                Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer) {
+                                    Text(stringResource(R.string.radar_forecast), fontSize = 10.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                }
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            val nowLabel = stringResource(R.string.radar_now)
+                            val tickCol = MaterialTheme.colorScheme.onSurface
+                            Box(Modifier.weight(1f).height(48.dp)) {
+                                Slider(
+                                    value = idxC.toFloat(),
+                                    onValueChange = { playing = false; idx = Math.round(it) },
+                                    valueRange = 0f..lastIdx.coerceAtLeast(1).toFloat(),
+                                    modifier = Modifier.fillMaxWidth().height(32.dp).align(Alignment.Center),
+                                    thumb = { SliderDefaults.Thumb(thin, thumbSize = DpSize(14.dp, 14.dp)) },
+                                    track = { st -> SliderDefaults.Track(st, Modifier.height(4.dp), thumbTrackGapSize = 0.dp, trackInsideCornerSize = 0.dp, drawStopIndicator = null) },
+                                )
+                                if (tl.hasForecast && lastIdx > 0) {
+                                    // Muesca «Ahora» entre el tramo real y el de previsión (la pista va de 7 dp a W-7 dp).
+                                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+                                        val x = 7.dp + (maxWidth - 14.dp) * (tl.nowIndex.toFloat() / lastIdx)
+                                        Canvas(Modifier.fillMaxSize()) {
+                                            val px = x.toPx()
+                                            drawLine(tickCol.copy(alpha = 0.8f), Offset(px, size.height * 0.5f - 8.dp.toPx()), Offset(px, size.height * 0.5f + 8.dp.toPx()), 1.5.dp.toPx())
+                                        }
+                                        Text(nowLabel, fontSize = 8.sp, color = tickCol.copy(alpha = 0.8f), modifier = Modifier.offset(x = x - 12.dp, y = 1.dp).width(24.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+                                    }
+                                }
+                            }
                             Box(
                                 Modifier.size(48.dp).clip(CircleShape).clickable { opacityOpen = !opacityOpen }
                                     .semantics { contentDescription = opacityDesc },

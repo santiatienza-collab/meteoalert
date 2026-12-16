@@ -31,6 +31,13 @@ object AlertGrouping {
             }
             .sortedWith(compareByDescending<AlertGroup> { it.maxSeverity.ordinal }.thenByDescending { it.items.size }.thenBy { it.communityId })
 
+    /** Separa tierra (agrupado por comunidad) y mar (alertas sueltas con punto). Los marinos se asumen ya resueltos con [MarineAlerts.resolve]; sin punto se descartan. */
+    fun split(alerts: List<MapAlert>, hidden: Set<String> = emptySet()): Pair<List<AlertGroup>, List<MapAlert>> {
+        val marine = alerts.filter { MarineAlerts.isMarine(it.typeKey) && it.lat != null && it.lon != null && AlertIcons.normalize(it.typeKey) !in hidden }
+            .sortedWith(compareByDescending<MapAlert> { it.severity.ordinal }.thenBy { it.communityId })
+        return group(alerts.filterNot { MarineAlerts.isMarine(it.typeKey) }, hidden) to marine
+    }
+
     /** Recuento por tipo normalizado (para la leyenda). */
     fun counts(alerts: List<MapAlert>): Map<String, Int> =
         alerts.groupBy { AlertIcons.normalize(it.typeKey) }.mapValues { (_, v) -> v.map { it.communityId }.distinct().size }
