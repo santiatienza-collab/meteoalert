@@ -48,6 +48,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.res.stringResource
+import com.meteoalert.miapp.R
 import com.meteoalert.miapp.data.Severity
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -87,6 +89,9 @@ private class RainTileSource(val host: String, val path: String) :
 }
 
 // CARTO exige ya API key (devuelve teselas con marca de agua); Esri Canvas gris es sobrio y sin clave.
+/** Tiempo (ms) que se muestra cada fotograma del radar. 700 ms x 1,6 = 1120 ms (60 % más lento). Cambiar aquí para ajustar. */
+const val RADAR_FRAME_MS = 1120L
+
 private const val ATTRIBUTION = "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors"
 private class EsriGray(style: String) : OnlineTileSourceBase(
     "Esri_$style", 0, 16, 256, ".png", arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/$style/MapServer/tile/"), ATTRIBUTION,
@@ -261,10 +266,12 @@ fun WeatherMap(
     extraBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     /** Alto total (dp) que ocupa la barra de radar, para que otros elementos se apilen encima. */
     onBarHeight: (androidx.compose.ui.unit.Dp) -> Unit = {},
+    /** Ms por fotograma del radar (ver [RADAR_FRAME_MS]). */
+    radarFrameMs: Long = RADAR_FRAME_MS,
 ) {
     val ctx = LocalContext.current
     var zoom by remember { mutableStateOf(5.0) }
-    val dark = androidx.compose.foundation.isSystemInDarkTheme()
+    val dark = com.meteoalert.miapp.ui.theme.LocalDarkTheme.current
     val map = remember {
         Configuration.getInstance().userAgentValue = ctx.packageName
         MapView(ctx).apply {
@@ -345,7 +352,7 @@ fun WeatherMap(
     val useGlyphs = mapAlerts.isNotEmpty()
     val alertsNow by rememberUpdatedState(alerts)
     val onAlertClickNow by rememberUpdatedState(onAlertClick)
-    LaunchedEffect(mapAlerts, hiddenAlertTypes, showAlerts, selectedCommunityId, shapes) {
+    LaunchedEffect(mapAlerts, hiddenAlertTypes, showAlerts, selectedCommunityId, shapes, topControlsPx, barPx, bottomInset) {
         glyphOverlay.groups = if (showAlerts) AlertGrouping.group(mapAlerts, hiddenAlertTypes) else emptyList()
         glyphOverlay.anchors = com.meteoalert.miapp.data.Communities.all.associate { c ->
             val sh = shapes?.firstOrNull { it.id == c.id }
@@ -354,6 +361,7 @@ fun WeatherMap(
         }
         glyphOverlay.selectedId = selectedCommunityId
         glyphOverlay.topSafePx = topNow
+        glyphOverlay.bottomSafePx = bottomNow
         glyphOverlay.onTap = { id ->
             val a = alertsNow.firstOrNull { it.id == id }
             if (a != null) onAlertClickNow(a) else onCommunitySelectedNow(id)
@@ -417,10 +425,10 @@ fun WeatherMap(
             delay(5 * 60_000L)
         }
     }
-    LaunchedEffect(playing, frames, radarVisible) {
+    LaunchedEffect(playing, frames, radarVisible, radarFrameMs) {
         val n = frames?.frames?.size ?: 0
         while (playing && radarVisible && n > 1) {
-            delay(700)
+            delay(radarFrameMs)
             idx = (idx + 1) % n
         }
     }
@@ -485,7 +493,7 @@ fun WeatherMap(
             shape = CircleShape, color = glass, shadowElevation = 4.dp,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.MyLocation, contentDescription = "Mi ubicación", tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.MyLocation, contentDescription = stringResource(R.string.my_location), tint = MaterialTheme.colorScheme.primary)
             }
         }
 
@@ -503,11 +511,12 @@ fun WeatherMap(
                 val f = frames
                 if (f == null) {
                     Box(Modifier.height(48.dp), contentAlignment = Alignment.CenterStart) {
-                        Text(if (failed) "Radar no disponible" else "Cargando radar…", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(if (failed) R.string.radar_unavailable else R.string.radar_loading), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
                     }
                 } else {
                     val cur = f.frames.getOrNull(idx)
                     val t = cur?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it.time * 1000)) }
+                    val opacityDesc = stringResource(R.string.radar_opacity_desc)
                     val thin = remember { MutableInteractionSource() }
                     val col = MaterialTheme.colorScheme.primary
                     Column {
@@ -530,7 +539,7 @@ fun WeatherMap(
                                 }
                             }
                             Text(
-                                if (radarVisible) t.orEmpty() + if (cur?.nowcast == true) "*" else "" else "Acerca menos",
+                                if (radarVisible) t.orEmpty() + if (cur?.nowcast == true) "*" else "" else stringResource(R.string.radar_zoom_out),
                                 style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 6.dp),
                             )
                             Slider(
@@ -543,13 +552,13 @@ fun WeatherMap(
                             )
                             Box(
                                 Modifier.size(48.dp).clip(CircleShape).clickable { opacityOpen = !opacityOpen }
-                                    .semantics { contentDescription = "Opacidad del radar" },
+                                    .semantics { contentDescription = opacityDesc },
                                 contentAlignment = Alignment.Center,
                             ) { Text(if (opacityOpen) "▾" else "◐", fontSize = 18.sp) }
                         }
                         if (opacityOpen) {
                             Row(Modifier.height(40.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Opacidad ${(opacity * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                                Text(stringResource(R.string.radar_opacity, (opacity * 100).toInt()), style = MaterialTheme.typography.labelSmall)
                                 Slider(
                                     value = opacity, onValueChange = { opacity = it }, valueRange = 0.2f..1f,
                                     modifier = Modifier.weight(1f).height(28.dp).padding(start = 8.dp),

@@ -26,6 +26,8 @@ internal class AlertGlyphsOverlay : Overlay(), PointAvoider {
     var selectedId: String? = null
     /** Alto (px) tapado arriba por controles: las píldoras no se colocan bajo ellos. */
     var topSafePx: Float = 0f
+    /** Alto (px) tapado abajo (radar + navegación). */
+    var bottomSafePx: Float = 0f
     var onTap: ((String) -> Unit)? = null
 
     override var avoidX = FloatArray(256); private set
@@ -71,7 +73,7 @@ internal class AlertGlyphsOverlay : Overlay(), PointAvoider {
             if (a.first > bb.latNorth || a.first < bb.latSouth || a.second > bb.lonEast || a.second < bb.lonWest) continue
             gp.setCoords(a.first, a.second); proj.toPixels(gp, pt)
             val ax = pt.x.toFloat(); val ay = pt.y.toFloat()
-            if (!(loose || g.communityId == selectedId) && ay < topSafePx + 14f * dens) continue
+            if (!(loose || g.communityId == selectedId) && (ay < topSafePx + 14f * dens || ay > map.height - bottomSafePx)) continue
             if (loose || g.communityId == selectedId) {
                 decided += Triple(g, true, ax to ay)
             } else {
@@ -85,10 +87,14 @@ internal class AlertGlyphsOverlay : Overlay(), PointAvoider {
                 val cand = arrayOf(0f to 0f, 0f to -h, 0f to h, -w * 0.55f to 0f, w * 0.55f to 0f, -w * 0.5f to -h, w * 0.5f to -h, -w * 0.5f to h, w * 0.5f to h)
                 var placed: Pair<Float, Float>? = null
                 for ((dx, dy) in cand) {
-                    val m = 4f * dens
+                    // La píldora entera (también las grandes) queda dentro del visor, con margen a bordes y controles.
+                    val m = 12f * dens
                     val cxp = (ax + dx).coerceIn(w / 2 + m, (map.width - w / 2 - m).coerceAtLeast(w / 2 + m))
-                    rect.set(cxp - w / 2, ay + dy - h / 2, cxp + w / 2, ay + dy + h / 2)
-                    if (free(rect)) { taken += RectF(rect); placed = cxp to (ay + dy); break }
+                    val lo = topSafePx + h / 2 + 4f * dens
+                    val hi = (map.height - bottomSafePx - h / 2 - 4f * dens).coerceAtLeast(lo)
+                    val cyp = (ay + dy).coerceIn(lo, hi)
+                    rect.set(cxp - w / 2, cyp - h / 2, cxp + w / 2, cyp + h / 2)
+                    if (free(rect)) { taken += RectF(rect); placed = cxp to cyp; break }
                 }
                 decided += Triple(g, false, placed)
             }

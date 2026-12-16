@@ -56,6 +56,9 @@ import androidx.compose.ui.unit.dp
 import com.meteoalert.miapp.R
 import com.meteoalert.miapp.data.AlertSource
 import com.meteoalert.miapp.data.AlertType
+import com.meteoalert.miapp.map.AlertGlyph
+import com.meteoalert.miapp.ui.theme.ScreenTitleStyle
+import androidx.compose.material.icons.filled.Settings
 import com.meteoalert.miapp.data.Severity
 import com.meteoalert.miapp.ui.theme.severityColors
 
@@ -72,32 +75,13 @@ fun Severity.icon(): ImageVector = when (this) {
     Severity.RED -> Icons.Filled.Report
 }
 
-/** Set uniforme de iconos vectoriales por tipo de aviso. */
-fun AlertType.icon(): ImageVector = when (this) {
-    AlertType.RAIN -> Icons.Filled.WaterDrop
-    AlertType.STORM -> Icons.Filled.Thunderstorm
-    AlertType.HEAT -> Icons.Filled.WbSunny
-    AlertType.FOG -> Icons.Filled.Cloud
-    AlertType.WIND -> Icons.Filled.Air
-    AlertType.WAVES -> Icons.Filled.Waves
-    AlertType.DUST -> Icons.Filled.Grain
-    // Provisional (feeds3) para que compile el when; ui-agent puede refinarlo.
-    AlertType.FROST, AlertType.AVALANCHE, AlertType.SNOW_COLD -> Icons.Filled.AcUnit
-    AlertType.HEATWAVE, AlertType.FEELS_LIKE -> Icons.Filled.Thermostat
-    AlertType.HAIL -> Icons.Filled.Thunderstorm
-    AlertType.UV -> Icons.Filled.WbSunny
-    AlertType.AIR -> Icons.Filled.Air
-    AlertType.FIRE, AlertType.OTHER -> Icons.Filled.Warning
-    AlertType.FLOOD -> Icons.Filled.WaterDrop
-    AlertType.SWELL -> Icons.Filled.Waves
-}
-
 /** Etiqueta de severidad: icono + texto (no depende solo del color). */
 @Composable
 fun SeverityBadge(s: Severity, modifier: Modifier = Modifier) {
+    val levelDesc = stringResource(R.string.level_desc, s.label)
     val c = severityColors(s)
     Surface(
-        modifier = modifier.semantics { contentDescription = "Nivel ${s.label}" },
+        modifier = modifier.semantics { contentDescription = levelDesc },
         color = c.container, contentColor = c.onContainer, shape = RoundedCornerShape(50),
     ) {
         Row(Modifier.padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -177,4 +161,31 @@ fun IconDisc(icon: ImageVector, container: Color, tint: Color, modifier: Modifie
     Box(modifier.size(size).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(size * 0.55f), tint = tint)
     }
+}
+
+/** Icono del tipo de aviso (mismo dibujo que el mapa), para listas, detalle y filtros. */
+@Composable
+fun TypeGlyph(type: AlertType, tint: Color, size: Dp = 20.dp, modifier: Modifier = Modifier) =
+    AlertGlyph(type.name, tint, modifier.size(size))
+
+/** Círculo tintado con el icono del tipo de aviso. */
+@Composable
+fun TypeDisc(type: AlertType, container: Color, tint: Color, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    Box(modifier.size(size).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
+        AlertGlyph(type.name, tint, Modifier.size(size * 0.6f))
+    }
+}
+
+/** Botón discreto de Opciones, igual en las tres pestañas (objetivo táctil 48 dp). */
+@Composable
+fun SettingsButton(onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    IconButton(onClick, modifier.size(48.dp)) {
+        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings_desc), tint = tint, modifier = Modifier.size(22.dp))
+    }
+}
+
+/** Título de pantalla (marca): mismo estilo en Mapa, Alertas e Info. */
+@Composable
+fun ScreenTitle(color: Color, modifier: Modifier = Modifier) {
+    Text(stringResource(R.string.brand), modifier, style = ScreenTitleStyle, color = color, maxLines = 1)
 }

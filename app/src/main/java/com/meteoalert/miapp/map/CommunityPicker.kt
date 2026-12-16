@@ -44,6 +44,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import com.meteoalert.miapp.R
 import com.meteoalert.miapp.data.Communities
 import com.meteoalert.miapp.data.Community
 import com.meteoalert.miapp.data.Severity
@@ -77,21 +79,24 @@ fun CommunityPicker(
     modifier: Modifier = Modifier,
     /** true = sin superficie propia (para incrustarlo en una barra de controles). */
     embedded: Boolean = false,
+    /** Texto de la opción «sin comunidad» (por defecto «Toda España»). */
+    allLabel: String = stringResource(R.string.picker_all),
 ) {
     var open by remember { mutableStateOf(false) }
     val current = selectedId?.let { Communities.byId(it) }
-    val label = "Comunidad: ${current?.name ?: "Todas"}"
+    val shown = current?.name ?: allLabel
     val inner: @Composable () -> Unit = {
         Row(Modifier.padding(start = 14.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Place, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
             Text(
-                current?.name ?: "Toda España", Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialTheme.typography.labelLarge,
+                shown, Modifier.weight(1f).padding(horizontal = 8.dp), style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Icon(Icons.Filled.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    val desc = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label. Cambiar comunidad" }
+    val pickerDesc = stringResource(R.string.picker_desc, shown)
+    val desc = Modifier.heightIn(min = 48.dp).semantics { contentDescription = pickerDesc }
     if (embedded) {
         Box(modifier.then(desc).clip(RoundedCornerShape(50)).clickable { open = true }, contentAlignment = Alignment.CenterStart) { inner() }
     } else Surface(
@@ -111,15 +116,16 @@ fun CommunityPicker(
         }
         ModalBottomSheet(onDismissRequest = { open = false }, sheetState = state) {
             var query by remember { mutableStateOf("") }
+            val clearDesc = stringResource(R.string.picker_clear)
             val list = remember(query) { CommunitySearch.filter(query) }
             androidx.compose.foundation.layout.Column(Modifier.imePadding().navigationBarsPadding()) {
                 OutlinedTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
-                    placeholder = { Text("Buscar comunidad") },
+                    placeholder = { Text(stringResource(R.string.picker_search)) },
                     leadingIcon = { Icon(Icons.Filled.Search, null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) Box(
-                            Modifier.size(48.dp).clip(CircleShape).clickable { query = "" }.semantics { contentDescription = "Borrar búsqueda" },
+                            Modifier.size(48.dp).clip(CircleShape).clickable { query = "" }.semantics { contentDescription = clearDesc },
                             contentAlignment = Alignment.Center,
                         ) { Icon(Icons.Filled.Close, null) }
                     },
@@ -128,13 +134,13 @@ fun CommunityPicker(
                 )
                 LazyColumn(Modifier.fillMaxWidth()) {
                     if (query.isBlank()) item("all") {
-                        PickerRow("Toda España", null, selectedId == null) { pick(null) }
+                        PickerRow(allLabel, null, selectedId == null, allRow = true) { pick(null) }
                     }
                     items(list, key = { it.id }) { c ->
                         PickerRow(c.name, severityByCommunity[c.id], selectedId == c.id, hasData = c.id in severityByCommunity) { pick(c.id) }
                     }
                     if (list.isEmpty()) item("none") {
-                        Text("Sin resultados", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.picker_none), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -143,17 +149,19 @@ fun CommunityPicker(
 }
 
 @Composable
-private fun PickerRow(name: String, severity: Severity?, selected: Boolean, hasData: Boolean = true, onClick: () -> Unit) {
+private fun PickerRow(name: String, severity: Severity?, selected: Boolean, hasData: Boolean = true, allRow: Boolean = false, onClick: () -> Unit) {
     val sevText = severity?.label
+    val alertDesc = sevText?.let { stringResource(R.string.picker_alert_desc, it) }.orEmpty()
+    val selDesc = if (selected) stringResource(R.string.picker_selected) else ""
     Row(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(onClick = onClick).padding(horizontal = 20.dp)
-            .semantics { contentDescription = name + (sevText?.let { ", aviso $it" } ?: "") + if (selected) ", seleccionada" else "" },
+            .semantics { contentDescription = name + alertDesc + selDesc },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         val dot = Modifier.size(14.dp).clip(CircleShape)
         when {
             severity != null -> Box(dot.background(Color(severityColor(severity))))
-            hasData && name != "Toda España" -> Box(dot.border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape))
+            hasData && !allRow -> Box(dot.border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape))
             else -> Box(Modifier.size(14.dp))
         }
         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)

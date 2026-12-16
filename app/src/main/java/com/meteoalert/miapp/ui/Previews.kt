@@ -24,37 +24,37 @@ private val sample = AlertsSnapshot(
     ),
     fetchedAtMs = 0L, officialAvailable = true,
 )
-private val okState = UiState(data = DataState.Success(sample), expandedId = "AND", followedId = "GAL")
+private val okState = UiState(data = DataState.Success(sample), selectedId = "AND", followedId = "GAL")
 
 @Composable
-private fun Alerts(state: UiState, notices: Notices) =
-    AlertsScreen(state, 120_000L, notices, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, Modifier)
+private fun Alerts(state: UiState, notice: NoticeKind? = null) =
+    AlertsScreen(state, 120_000L, notice, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {})
 
 @Preview(showBackground = true, name = "Alertas")
 @Composable
-private fun AlertsPreview() = MeteoalertTheme { Alerts(okState, Notices(notifPrompt = true, welcome = true)) }
+private fun AlertsPreview() = MeteoalertTheme(darkTheme = false) { Alerts(okState, NoticeKind.WELCOME) }
 
 @Preview(showBackground = true, name = "Alertas oscuro", uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
-private fun AlertsDarkPreview() = MeteoalertTheme(darkTheme = true) { Alerts(okState, Notices()) }
+private fun AlertsDarkPreview() = MeteoalertTheme(darkTheme = true) { Alerts(okState) }
 
 @Preview(showBackground = true, name = "Alertas sin conexión")
 @Composable
 private fun OfflinePreview() = MeteoalertTheme {
-    Alerts(okState.copy(data = DataState.Success(sample, FeedError.Network)), Notices(offline = true))
+    Alerts(okState.copy(data = DataState.Success(sample, FeedError.Network)), NoticeKind.OFFLINE)
 }
 
 @Preview(showBackground = true, name = "Alertas cargando")
 @Composable
-private fun LoadingPreview() = MeteoalertTheme { Alerts(UiState(), Notices()) }
+private fun LoadingPreview() = MeteoalertTheme { Alerts(UiState()) }
 
 @Preview(showBackground = true, name = "Alertas error")
 @Composable
-private fun ErrorPreview() = MeteoalertTheme { Alerts(UiState(data = DataState.Error(FeedError.Network)), Notices()) }
+private fun ErrorPreview() = MeteoalertTheme { Alerts(UiState(data = DataState.Error(FeedError.Network))) }
 
 @Preview(showBackground = true, name = "Info")
 @Composable
-private fun InfoPreview() = MeteoalertTheme { InfoScreen(false, {}, {}) }
+private fun InfoPreview() = MeteoalertTheme { InfoScreen({}) }
 
 @Preview(showBackground = true, name = "Insignias")
 @Composable

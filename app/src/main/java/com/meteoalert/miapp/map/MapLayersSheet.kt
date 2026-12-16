@@ -41,7 +41,10 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.meteoalert.miapp.R
 
 /** Icono de un tipo de alerta (mismo dibujo que el mapa) para usar en Compose. */
 @Composable
@@ -64,12 +67,14 @@ fun MapLayersButton(
     hiddenTypes: Set<String>, onHiddenTypes: (Set<String>) -> Unit,
     counts: Map<String, Int>,
     modifier: Modifier = Modifier,
-    radarLabel: String = "Radar", tempsLabel: String = "Temperaturas", alertsLabel: String = "Avisos",
+    radarLabel: String = stringResource(R.string.layer_radar), tempsLabel: String = stringResource(R.string.layer_temps),
+    alertsLabel: String = stringResource(R.string.layer_alerts),
 ) {
     var open by remember { mutableStateOf(false) }
+    val desc = stringResource(R.string.layers_desc)
     Box(
         modifier.size(48.dp).clip(CircleShape).clickable { open = true }
-            .semantics { contentDescription = "Capas y tipos de aviso" },
+            .semantics { contentDescription = desc },
         contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Filled.Layers, null, tint = MaterialTheme.colorScheme.primary)
@@ -83,19 +88,32 @@ fun MapLayersButton(
                 SwitchRow(radarLabel, showRadar, onRadar)
                 SwitchRow(tempsLabel, showTemps, onTemps)
                 SwitchRow(alertsLabel, showAlerts, onAlerts)
-                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Tipos de aviso", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    TextButton({ onHiddenTypes(emptySet()) }) { Text("Todos") }
-                    TextButton({ onHiddenTypes(AlertIcons.all.map { it.key }.toSet()) }) { Text("Ninguno") }
-                }
-                val rows = AlertIcons.all.chunked(2)
-                for (pair in rows) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (t in pair) TypeToggle(t, t.key !in hiddenTypes, counts[t.key] ?: 0, Modifier.weight(1f)) {
-                        onHiddenTypes(if (t.key in hiddenTypes) hiddenTypes - t.key else hiddenTypes + t.key)
-                    }
-                    if (pair.size == 1) Box(Modifier.weight(1f))
-                }
+                Text(stringResource(R.string.layers_types), Modifier.padding(start = 20.dp, top = 12.dp), style = MaterialTheme.typography.titleSmall)
+                TypesGrid(hiddenTypes, onHiddenTypes, counts)
             }
+        }
+    }
+}
+
+/**
+ * Cuadrícula de tipos de aviso (icono + nombre + recuento) con «Todos» / «Ninguno». Compartida por la hoja de capas del mapa
+ * y el filtro de Alertas, para que ambos usen el mismo estado. [types] = tipos a mostrar.
+ */
+@Composable
+fun TypesGrid(
+    hiddenTypes: Set<String>, onHiddenTypes: (Set<String>) -> Unit, counts: Map<String, Int>,
+    modifier: Modifier = Modifier, types: List<AlertIcons.Info> = AlertIcons.all,
+) {
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp), horizontalArrangement = Arrangement.End) {
+            TextButton({ onHiddenTypes(emptySet()) }) { Text(stringResource(R.string.layers_all)) }
+            TextButton({ onHiddenTypes(AlertIcons.all.map { it.key }.toSet()) }) { Text(stringResource(R.string.layers_none)) }
+        }
+        for (pair in types.chunked(2)) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (t in pair) TypeToggle(t, t.key !in hiddenTypes, counts[t.key] ?: 0, Modifier.weight(1f)) {
+                onHiddenTypes(if (t.key in hiddenTypes) hiddenTypes - t.key else hiddenTypes + t.key)
+            }
+            if (pair.size == 1) Box(Modifier.weight(1f))
         }
     }
 }
@@ -113,10 +131,11 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 
 @Composable
 private fun TypeToggle(t: AlertIcons.Info, on: Boolean, count: Int, modifier: Modifier, onClick: () -> Unit) {
+    val stateDesc = stringResource(if (on) R.string.type_visible else R.string.type_hidden)
     val cs = MaterialTheme.colorScheme
     Row(
         modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
-            .semantics { contentDescription = t.label + if (on) ", visible" else ", oculto" }
+            .semantics { contentDescription = t.label + stateDesc }
             .padding(horizontal = 6.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -127,7 +146,7 @@ private fun TypeToggle(t: AlertIcons.Info, on: Boolean, count: Int, modifier: Mo
         Column(Modifier.weight(1f)) {
             Text(t.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (on) cs.onSurface else cs.onSurfaceVariant)
-            if (count > 0) Text("$count activos", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            if (count > 0) Text(pluralStringResource(R.plurals.communities_short, count, count), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
         }
     }
 }

@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import com.meteoalert.miapp.data.AlertType
 import com.meteoalert.miapp.data.AlertsRepository
 import com.meteoalert.miapp.data.AlertsResult
 import com.meteoalert.miapp.data.AlertsSnapshot
@@ -26,13 +25,16 @@ data class UiState(
     val data: DataState = DataState.Loading,
     val refreshing: Boolean = false,
     val temps: List<TempPoint> = emptyList(),
-    /** Comunidad expandida en la lista de Alertas. */
-    val expandedId: String? = null,
-    /** Comunidad seleccionada en el mapa (hoja inferior). */
-    val mapSelectedId: String? = null,
+    /** Comunidad seleccionada: UNA sola fuente de verdad. Mapa = encuadrada + hoja resumen; Alertas = tarjeta expandida. */
+    val selectedId: String? = null,
+    /** Filtro de comunidad de la lista de Alertas (null = toda España). */
+    val areaId: String? = null,
+    /** Peticion de desplazar la lista de Alertas hasta la comunidad seleccionada (contador, se consume al hacerlo). */
+    val scrollPending: Boolean = false,
     /** Comunidad seguida: recibe notificaciones (persistida por la UI). */
     val followedId: String? = null,
-    val filter: Set<AlertType> = emptySet(),
+    /** Tipos de aviso ocultos (claves normalizadas): compartido por el filtro de Alertas y la hoja de capas del mapa. */
+    val hiddenTypes: Set<String> = emptySet(),
     val showRadar: Boolean = true,
     val showTemps: Boolean = true,
     val showAlerts: Boolean = true,
@@ -74,11 +76,23 @@ class MainViewModel(
         }
     }
 
-    fun expand(id: String?) = _state.update { it.copy(expandedId = id) }
-    fun mapSelect(id: String?) = _state.update { it.copy(mapSelectedId = id) }
+    /** Selecciona (o deselecciona) la comunidad; el mapa la encuadra y Alertas la expande. */
+    fun select(id: String?) = _state.update { it.copy(selectedId = id) }
+
+    /** Selector de comunidad de Alertas: filtra la lista y selecciona. Null = toda España (la seleccion se conserva). */
+    fun setArea(id: String?) = _state.update { it.copy(areaId = id, selectedId = id ?: it.selectedId) }
+
+    /** «Ver avisos» desde el mapa / notificacion: selecciona y pide desplazar la lista hasta la comunidad. */
+    fun openInAlerts(id: String) = _state.update { s ->
+        val snap = (s.data as? DataState.Success)?.snapshot
+        s.copy(selectedId = id, areaId = AlertsLogic.areaForOpen(snap, id, s.hiddenTypes), scrollPending = true)
+    }
+
+    fun scrollConsumed() = _state.update { it.copy(scrollPending = false) }
+
+    fun setHiddenTypes(h: Set<String>) = _state.update { it.copy(hiddenTypes = h) }
     fun follow(id: String?) = _state.update { it.copy(followedId = id) }
-    fun toggleType(t: AlertType) = _state.update { it.copy(filter = AlertsLogic.toggle(it.filter, t)) }
-    fun clearFilter() = _state.update { it.copy(filter = emptySet()) }
+    fun clearFilters() = _state.update { it.copy(hiddenTypes = emptySet(), areaId = null) }
     fun setRadar(v: Boolean) = _state.update { it.copy(showRadar = v) }
     fun setTemps(v: Boolean) = _state.update { it.copy(showTemps = v) }
     fun setAlerts(v: Boolean) = _state.update { it.copy(showAlerts = v) }

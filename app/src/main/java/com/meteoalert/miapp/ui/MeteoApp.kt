@@ -15,16 +15,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -77,14 +76,19 @@ private const val REFRESH_MS = 10 * 60_000L
 private const val PREFS = "ui_prefs"
 
 @Composable
-fun MeteoApp(deepLinkKey: String?, onDeepLinkHandled: () -> Unit, vm: MainViewModel = viewModel(factory = MainViewModel.factory(LocalContext.current))) {
+fun MeteoApp(
+    deepLinkKey: String?, onDeepLinkHandled: () -> Unit,
+    settings: AppSettings, onSettings: ((AppSettings) -> AppSettings) -> Unit,
+    vm: MainViewModel = viewModel(factory = MainViewModel.factory(LocalContext.current)),
+) {
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val state by vm.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.MAP) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var promptDismissed by remember { mutableStateOf(prefs.getBoolean("notif_prompt_dismissed", false)) }
+    // Una sola ayuda de bienvenida para Mapa y Alertas.
     var welcomeDismissed by remember { mutableStateOf(prefs.getBoolean("welcome_dismissed", false)) }
-    var hintDismissed by remember { mutableStateOf(prefs.getBoolean("map_hint_dismissed", false)) }
     var offlineDismissedFor by remember { mutableLongStateOf(prefs.getLong("offline_dismissed_for", -1L)) }
     var permissionGranted by remember { mutableStateOf(AlertNotifier.hasPermission(ctx)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -102,7 +106,7 @@ fun MeteoApp(deepLinkKey: String?, onDeepLinkHandled: () -> Unit, vm: MainViewMo
     // Deep link desde una notificación: abre la comunidad en la pestaña Alertas (se consume una sola vez).
     LaunchedEffect(deepLinkKey) {
         if (deepLinkKey != null) {
-            vm.expand(AlertsLogic.communityOfKey(deepLinkKey))
+            vm.openInAlerts(AlertsLogic.communityOfKey(deepLinkKey))
             tab = Tab.ALERTS
             onDeepLinkHandled()
         }
@@ -126,9 +130,9 @@ fun MeteoApp(deepLinkKey: String?, onDeepLinkHandled: () -> Unit, vm: MainViewMo
 
     // Notificar alertas naranja/roja nuevas de la comunidad seguida (AlertNotifier de-duplica).
     val success = state.data as? DataState.Success
-    LaunchedEffect(success?.snapshot?.fetchedAtMs, state.followedId, permissionGranted) {
+    LaunchedEffect(success?.snapshot?.fetchedAtMs, state.followedId, permissionGranted, settings.notifsEnabled) {
         val snap = success?.snapshot ?: return@LaunchedEffect
-        if (success.offlineError != null) return@LaunchedEffect
+        if (success.offlineError != null || !settings.notifsEnabled) return@LaunchedEffect
         val active = Communities.all.flatMap { c ->
             AlertsLogic.notifiable(snap.alertsFor(c.id)).map { AlertsLogic.alertKey(c.id, it.type) }
         }.toSet()
@@ -142,59 +146,75 @@ fun MeteoApp(deepLinkKey: String?, onDeepLinkHandled: () -> Unit, vm: MainViewMo
         }
     }
 
-    val needsPrompt = Build.VERSION.SDK_INT >= 33 && !permissionGranted && !promptDismissed
+    val needsPrompt = Build.VERSION.SDK_INT >= 33 && !permissionGranted && !promptDismissed && settings.notifsEnabled
     val offlineShown = success?.offlineError != null && success.snapshot.fetchedAtMs != offlineDismissedFor
     val dismissOffline = {
         val f = success?.snapshot?.fetchedAtMs ?: -1L
         offlineDismissedFor = f
         prefs.edit().putLong("offline_dismissed_for", f).apply()
     }
-    val dismissHint = { hintDismissed = true; prefs.edit().putBoolean("map_hint_dismissed", true).apply() }
+    val dismissWelcome = { welcomeDismissed = true; prefs.edit().putBoolean("welcome_dismissed", true).apply() }
     val requestNotifs = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS); Unit }
+    val notice = AlertsLogic.activeNotice(offlineShown, needsPrompt, !welcomeDismissed)
 
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val bottomInset = Dimens.navHeight + 12.dp + navInset + 8.dp
+    val openSettings = { showSettings = true }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // El mapa permanece compuesto (conserva cámara y radar); el resto de pestañas se dibuja encima.
         MapScreen(
-            state, active = tab == Tab.MAP, showHint = !hintDismissed, showOffline = offlineShown,
-            onRadar = vm::setRadar, onTemps = vm::setTemps, onAlerts = vm::setAlerts,
-            onSelect = vm::mapSelect,
-            onOpenDetails = { id -> vm.expand(id); vm.mapSelect(null); tab = Tab.ALERTS },
-            onDismissHint = dismissHint, onDismissOffline = dismissOffline,
+            state, active = tab == Tab.MAP, showWelcome = !welcomeDismissed, showOffline = offlineShown,
+            radarFrameMs = settings.radar.frameMs,
+            onRadar = vm::setRadar, onTemps = vm::setTemps, onAlerts = vm::setAlerts, onHiddenTypes = vm::setHiddenTypes,
+            onSelect = vm::select,
+            onOpenAlerts = { id -> vm.openInAlerts(id); tab = Tab.ALERTS },
+            onDismissWelcome = dismissWelcome, onDismissOffline = dismissOffline, onSettings = openSettings,
             topInset = topInset, bottomInset = bottomInset,
         )
         TabLayer(tab == Tab.ALERTS) {
             AlertsScreen(
-                state, nowMs, Notices(needsPrompt, offlineShown, !welcomeDismissed),
-                onToggleType = vm::toggleType, onClearFilter = vm::clearFilter, onExpand = vm::expand,
+                state, nowMs, notice,
+                onHiddenTypes = vm::setHiddenTypes, onArea = vm::setArea, onClearFilters = vm::clearFilters,
+                onSelect = vm::select,
                 onFollow = { id, on -> vm.follow(if (on) id else null) },
+                onViewOnMap = { id -> vm.select(id); tab = Tab.MAP },
                 onEnableNotifs = requestNotifs,
-                onDismissNotifPrompt = { promptDismissed = true; prefs.edit().putBoolean("notif_prompt_dismissed", true).apply() },
-                onDismissOffline = dismissOffline,
-                onDismissWelcome = { welcomeDismissed = true; prefs.edit().putBoolean("welcome_dismissed", true).apply() },
-                onRefresh = { vm.refresh(force = true) },
+                onDismissNotice = {
+                    when (it) {
+                        NoticeKind.OFFLINE -> dismissOffline()
+                        NoticeKind.NOTIFS -> { promptDismissed = true; prefs.edit().putBoolean("notif_prompt_dismissed", true).apply() }
+                        NoticeKind.WELCOME -> dismissWelcome()
+                    }
+                },
+                onRefresh = { vm.refresh(force = true) }, onSettings = openSettings, onScrollConsumed = vm::scrollConsumed,
                 listState = listState, topInset = topInset, bottomInset = bottomInset,
             )
         }
         TabLayer(tab == Tab.INFO) {
-            InfoScreen(
-                notifGranted = permissionGranted || Build.VERSION.SDK_INT < 33,
-                onEnableNotifs = requestNotifs,
-                onResetTips = {
-                    welcomeDismissed = false; hintDismissed = false; offlineDismissedFor = -1L
-                    prefs.edit().putBoolean("welcome_dismissed", false).putBoolean("map_hint_dismissed", false)
-                        .putLong("offline_dismissed_for", -1L).apply()
-                },
-                scroll = infoScroll, topInset = topInset, bottomInset = bottomInset,
-            )
+            InfoScreen(onSettings = openSettings, scroll = infoScroll, topInset = topInset, bottomInset = bottomInset)
         }
         if (state.refreshing && tab == Tab.MAP) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = topInset))
         FloatingNav(
             tab, { tab = it },
             Modifier.align(Alignment.BottomCenter).padding(start = 20.dp, end = 20.dp, bottom = navInset + 12.dp),
+        )
+    }
+
+    if (showSettings) {
+        val snap = success?.snapshot
+        SettingsSheet(
+            settings, onSettings,
+            notifsGranted = permissionGranted || Build.VERSION.SDK_INT < 33, onRequestNotifs = requestNotifs,
+            followedId = state.followedId, severityByCommunity = AlertsLogic.severityMap(snap, emptySet()),
+            onFollow = vm::follow,
+            onResetTips = {
+                welcomeDismissed = false; offlineDismissedFor = -1L; promptDismissed = false
+                prefs.edit().putBoolean("welcome_dismissed", false).putLong("offline_dismissed_for", -1L)
+                    .putBoolean("notif_prompt_dismissed", false).apply()
+            },
+            onDismiss = { showSettings = false },
         )
     }
 }

@@ -8,6 +8,8 @@ import com.meteoalert.miapp.data.Community
 import com.meteoalert.miapp.data.FeedError
 import com.meteoalert.miapp.data.Severity
 import com.meteoalert.miapp.data.WeatherAlert
+import com.meteoalert.miapp.map.AlertIcons
+import com.meteoalert.miapp.map.MapAlert
 
 /** Estado de carga de las alertas. [Success.offlineError] != null = datos en caché por fallo de red. */
 sealed interface DataState {
@@ -28,22 +30,26 @@ object AlertsLogic {
             if (r.cached != null) DataState.Success(r.cached, r.error) else DataState.Error(r.error)
     }
 
+    /** Clave normalizada del tipo (la misma que usa el mapa y los filtros). */
+    fun typeKey(t: AlertType): String = AlertIcons.normalize(t.name)
+
+    /** Alertas visibles de una comunidad (sin los tipos ocultos), más graves primero. */
+    private fun visible(snap: AlertsSnapshot, id: String, hidden: Set<String>): List<WeatherAlert> =
+        snap.alertsFor(id).filter { typeKey(it.type) !in hidden }
+            .sortedWith(compareByDescending<WeatherAlert> { it.severity.ordinal }.thenBy { it.startIso })
+
     /**
-     * Filas por comunidad: más grave primero, luego más alertas, luego nombre.
-     * Con filtro no vacío solo quedan alertas de esos tipos y se omiten comunidades sin ellas.
+     * Filas de la lista de Alertas. Sin [areaId]: solo comunidades con avisos visibles (más grave primero, luego más avisos, luego nombre).
+     * Con [areaId]: solo esa comunidad (aunque no tenga avisos, para mostrar el estado vacío).
      */
     fun rows(
-        snap: AlertsSnapshot?, filter: Set<AlertType>,
+        snap: AlertsSnapshot?, hidden: Set<String> = emptySet(), areaId: String? = null,
         communities: List<Community> = Communities.all,
     ): List<CommunityRow> {
         if (snap == null) return emptyList()
-        return communities.map { c ->
-            val list = snap.alertsFor(c.id)
-                .filter { filter.isEmpty() || it.type in filter }
-                .sortedWith(compareByDescending<WeatherAlert> { it.severity.ordinal }.thenBy { it.startIso })
-            CommunityRow(c, list)
-        }
-            .filter { filter.isEmpty() || it.alerts.isNotEmpty() }
+        val all = communities.map { CommunityRow(it, visible(snap, it.id, hidden)) }
+        if (areaId != null) return all.filter { it.community.id == areaId }
+        return all.filter { it.alerts.isNotEmpty() }
             .sortedWith(
                 compareByDescending<CommunityRow> { it.maxSeverity?.ordinal ?: -1 }
                     .thenByDescending { it.alerts.size }
@@ -51,20 +57,50 @@ object AlertsLogic {
             )
     }
 
+    /** Severidad máxima visible por comunidad (sin los tipos ocultos): colorea el relleno del mapa y el selector. */
+    fun severityMap(snap: AlertsSnapshot?, hidden: Set<String>, communities: List<Community> = Communities.all): Map<String, Severity?> {
+        if (snap == null) return emptyMap()
+        return communities.associate { c -> c.id to visible(snap, c.id, hidden).maxByOrNull { it.severity.ordinal }?.severity }
+    }
+
+    /** Alertas para el mapa con tipo, severidad y punto del fenómeno (mar para el oleaje). */
+    fun mapAlerts(snap: AlertsSnapshot?): List<MapAlert> =
+        snap?.byCommunity.orEmpty().flatMap { (id, l) -> l.map { MapAlert(id, it.type.name, it.severity, it.lat, it.lon) } }
+
+    /**
+     * Al abrir una comunidad desde el mapa: si tiene avisos visibles aparece en la lista general (se expande y se desplaza);
+     * si no, se filtra por ella para mostrar «Sin avisos en X».
+     */
+    fun areaForOpen(snap: AlertsSnapshot?, id: String, hidden: Set<String>): String? =
+        if (snap != null && visible(snap, id, hidden).isNotEmpty()) null else id
+
+    /** Posición de [id] entre las filas (para desplazar la lista) o -1. */
+    fun indexOfRow(rows: List<CommunityRow>, id: String?): Int = rows.indexOfFirst { it.community.id == id }
+
+    /** Un único aviso informativo a la vez: sin conexión > permiso de notificaciones > bienvenida. */
+    fun activeNotice(offline: Boolean, notifPrompt: Boolean, welcome: Boolean): NoticeKind? = when {
+        offline -> NoticeKind.OFFLINE
+        notifPrompt -> NoticeKind.NOTIFS
+        welcome -> NoticeKind.WELCOME
+        else -> null
+    }
 
     /** Resumen global para la cabecera: nº de avisos, comunidades afectadas y el más grave. */
     fun hero(snap: AlertsSnapshot?, communities: List<Community> = Communities.all): HeroSummary {
-        val rows = rows(snap, emptySet(), communities).filter { it.alerts.isNotEmpty() }
+        val rows = rows(snap, emptySet(), null, communities)
         val worst = rows.firstOrNull()?.let { it.community to it.alerts.first() }
         return HeroSummary(rows.sumOf { it.alerts.size }, rows.size, worst)
     }
-    /** Tipos presentes en el snapshot, en orden del enum. */
-    fun availableTypes(snap: AlertsSnapshot?): List<AlertType> {
-        val present = snap?.byCommunity?.values?.flatten()?.map { it.type }?.toSet().orEmpty()
-        return AlertType.entries.filter { it in present }
+
+
+    /** Tipos presentes en el snapshot (claves normalizadas), en el orden de [AlertIcons.all]. */
+    fun availableTypes(snap: AlertsSnapshot?): List<AlertIcons.Info> {
+        val present = snap?.byCommunity?.values?.flatten()?.map { typeKey(it.type) }?.toSet().orEmpty()
+        return AlertIcons.all.filter { it.key in present }
     }
 
-    fun toggle(filter: Set<AlertType>, t: AlertType): Set<AlertType> = if (t in filter) filter - t else filter + t
+    /** Conmuta la visibilidad de un tipo. */
+    fun toggleHidden(hidden: Set<String>, key: String): Set<String> = if (key in hidden) hidden - key else hidden + key
 
     /** Alertas que merecen notificación (naranja o roja). */
     fun notifiable(alerts: List<WeatherAlert>): List<WeatherAlert> =
@@ -92,5 +128,7 @@ object AlertsLogic {
     fun formatRange(a: WeatherAlert): String =
         if (a.startIso == a.endIso) formatIso(a.startIso) else "${formatIso(a.startIso)} – ${formatIso(a.endIso)}"
 }
+
+enum class NoticeKind { OFFLINE, NOTIFS, WELCOME }
 
 data class HeroSummary(val alertCount: Int, val communityCount: Int, val worst: Pair<Community, WeatherAlert>?)

@@ -42,7 +42,7 @@ import com.meteoalert.miapp.ui.theme.severityColors
 
 @Composable
 fun InfoScreen(
-    notifGranted: Boolean, onEnableNotifs: () -> Unit, onResetTips: () -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier, scroll: ScrollState = rememberScrollState(),
     topInset: Dp = 0.dp, bottomInset: Dp = 0.dp,
 ) {
@@ -53,32 +53,27 @@ fun InfoScreen(
     ) {
         // Cabecera con el mismo lenguaje que la de Alertas: gradiente + cifra grande.
         Column(
-            h.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(heroBrush()).padding(20.dp),
+            h.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(heroBrush()).padding(start = 20.dp, top = 4.dp, end = 4.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(stringResource(R.string.info_title).uppercase(), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ScreenTitle(Color.White, Modifier.weight(1f))
+                SettingsButton(onSettings, Modifier.padding(end = 0.dp), tint = Color.White.copy(alpha = 0.95f))
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(Icons.Filled.Call, null, Modifier.size(32.dp), tint = Color.White)
                 Text(stringResource(R.string.info_112_title), style = MaterialTheme.typography.headlineMedium, color = Color.White)
             }
-            Text(stringResource(R.string.info_112_body), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.85f))
+            Text(stringResource(R.string.info_112_body), Modifier.padding(end = 16.dp), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.9f))
         }
         SectionTitle(stringResource(R.string.info_levels), h)
         Severity.entries.forEach { s -> LevelCard(s, h) }
-        SectionTitle(stringResource(R.string.info_notifs), h)
-        Card2(h) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IconDisc(Icons.Filled.Notifications, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
-                Text(
-                    stringResource(if (notifGranted) R.string.info_notifs_on else R.string.info_notifs_off),
-                    Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            if (!notifGranted) Button(onEnableNotifs, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.info_notifs_action)) }
-        }
         SectionTitle(stringResource(R.string.info_sources), h)
         Card2(h) {
-            listOf(R.string.src_openmeteo, R.string.src_aemet, R.string.src_rainviewer, R.string.src_osm, R.string.src_esri).forEach {
+            listOf(
+                R.string.src_openmeteo, R.string.src_aemet, R.string.src_rainviewer, R.string.src_osm, R.string.src_esri,
+                R.string.src_ign, R.string.src_dgt, R.string.src_jost,
+            ).forEach {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(Modifier.padding(top = 8.dp).size(6.dp).clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.secondary))
                     Text(stringResource(it), style = MaterialTheme.typography.bodyMedium)
@@ -89,7 +84,6 @@ fun InfoScreen(
             stringResource(R.string.info_disclaimer), h, style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        TextButton(onResetTips, h.heightIn(min = 48.dp)) { Text(stringResource(R.string.info_reset_tips)) }
     }
 }
 
