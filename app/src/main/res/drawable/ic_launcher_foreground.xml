@@ -28,9 +28,7 @@
                 android:endColor="#FFFF9A1F" />
         </aapt:attr>
     </path>
-    <path android:fillColor="#FFFFFFFF" android:pathData="M20,31a4,4 0 0,1 1,-7.8a5.5,5.5 0 0,1 10.5,1.3a3.6,3.6 0 0,1 -0.5,6.5z" />
-    <path android:fillColor="#FFFFB020" android:pathData="M26,30L23.5,35H26L25,39L29,33.5H26.5L27.5,30Z" />
-    <path android:pathData="M50,17V27M45.7,19.5L54.3,24.5M45.7,24.5L54.3,19.5" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeColor="#FFFFFFFF" />
-    <path android:pathData="M77,58H85.5A2.5,2.5 0 1,0 83,55.5M75,63H88A2.5,2.5 0 1,1 85.5,65.5" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeColor="#FFFFFFFF" />
-    <path android:pathData="M38,86Q41,83 44,86T50,86T56,86M38,91Q41,88 44,91T50,91T56,91" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeColor="#FFBFEFFF" />
+    <path android:fillColor="#FFC60B1E" android:pathData="M0,84h108v2h-108z" />
+    <path android:fillColor="#FFFFC400" android:pathData="M0,86h108v4h-108z" />
+    <path android:fillColor="#FFC60B1E" android:pathData="M0,90h108v2h-108z" />
 </vector>
