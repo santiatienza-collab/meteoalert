@@ -12,8 +12,14 @@ data class WeatherAlert(
     val type: AlertType,
     val severity: Severity,
     val detail: String,
+    /** Hora del pico. */
     val whenIso: String,
-)
+    /** Inicio/fin del episodio contiguo sobre el umbral amarillo. */
+    val startIso: String = whenIso,
+    val endIso: String = whenIso,
+) {
+    val advice: List<String> get() = SafetyAdvice.forType(type)
+}
 
 /** Datos horarios ya extraídos de las APIs (NaN = sin dato). */
 data class HourlyData(
