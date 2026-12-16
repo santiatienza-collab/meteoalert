@@ -113,12 +113,15 @@ private const val COMMUNITY_MAX_ZOOM = 9.0
  * Tamaños en dp. [minSepDp]>0 activa declutter por distancia en pantalla: se pintan por orden de prioridad
  * y se omiten los que quedan a menos de esa separación de uno ya pintado o de un punto de [avoid].
  */
-private class DotsOverlay(private val minSepDp: Float = 0f) : Overlay() {
+private class DotsOverlay(private val minSepDp: Float = 0f) : Overlay(), PointAvoider {
     class Dot(val lat: Double, val lon: Double, val color: Int, val label: String, val radiusDp: Float, val tag: String? = null, val pin: Boolean = false)
 
     var dots: List<Dot> = emptyList()
     var onTap: ((String) -> Unit)? = null
-    var avoid: DotsOverlay? = null
+    var avoid: PointAvoider? = null
+    override val avoidX: FloatArray get() = drawnX
+    override val avoidY: FloatArray get() = drawnY
+    override val avoidN: Int get() = drawnN
     private var drawnX = FloatArray(0)
     private var drawnY = FloatArray(0)
     private var drawnN = 0
@@ -153,7 +156,7 @@ private class DotsOverlay(private val minSepDp: Float = 0f) : Overlay() {
             val x = pt.x.toFloat()
             val y = pt.y.toFloat()
             if (sep > 0f && (near(drawnX, drawnY, drawnN, x, y, sep) ||
-                    (av != null && near(av.drawnX, av.drawnY, av.drawnN, x, y, sep)))
+                    (av != null && near(av.avoidX, av.avoidY, av.avoidN, x, y, sep)))
             ) continue
             drawnX[drawnN] = x; drawnY[drawnN] = y; drawnN++
             val r = d.radiusDp * dens
@@ -233,6 +236,10 @@ fun WeatherMap(
     showAlerts: Boolean = true,
     showRadar: Boolean = true,
     onAlertClick: (CommunityAlert) -> Unit = {},
+    /** Alertas por tipo con icono (sustituyen al pin «!» de severidad máxima; vacío = pines antiguos). */
+    mapAlerts: List<MapAlert> = emptyList(),
+    /** Tipos ocultos (claves normalizadas de [AlertIcons.normalize]). */
+    hiddenAlertTypes: Set<String> = emptySet(),
     /** Espacio reservado arriba (barra de estado + controles) para el botón de ubicación. */
     topInset: androidx.compose.ui.unit.Dp = 0.dp,
     /** Espacio reservado abajo (barra de navegación flotante): la barra de radar se coloca encima. */
@@ -277,13 +284,14 @@ fun WeatherMap(
         }
     }
     val communitiesOverlay = remember { CommunitiesOverlay() }
+    val glyphOverlay = remember { AlertGlyphsOverlay() }
     val alertOverlay = remember { DotsOverlay() }
     val tempOverlay = remember { DotsOverlay(minSepDp = 34f).also { it.avoid = alertOverlay } }
     val meOverlay = remember { DotsOverlay() }
 
     DisposableEffect(map) {
         // Alertas antes que temperaturas: las temperaturas evitan los puntos de alerta ya pintados.
-        map.overlays.add(communitiesOverlay); map.overlays.add(alertOverlay); map.overlays.add(tempOverlay); map.overlays.add(meOverlay)
+        map.overlays.add(communitiesOverlay); map.overlays.add(glyphOverlay); map.overlays.add(alertOverlay); map.overlays.add(tempOverlay); map.overlays.add(meOverlay)
         map.onResume()
         onDispose { map.onPause(); map.onDetach() }
     }
@@ -333,6 +341,27 @@ fun WeatherMap(
     communitiesOverlay.onUserTouch = { userTouched = true }
     LaunchedEffect(shapes, sevMap, selectedCommunityId, showCommunities, dark) { map.invalidate() }
 
+    // Iconos de alerta por tipo: agrupación y anclas (punto de la comunidad que cae dentro de su contorno).
+    val useGlyphs = mapAlerts.isNotEmpty()
+    val alertsNow by rememberUpdatedState(alerts)
+    val onAlertClickNow by rememberUpdatedState(onAlertClick)
+    LaunchedEffect(mapAlerts, hiddenAlertTypes, showAlerts, selectedCommunityId, shapes) {
+        glyphOverlay.groups = if (showAlerts) AlertGrouping.group(mapAlerts, hiddenAlertTypes) else emptyList()
+        glyphOverlay.anchors = com.meteoalert.miapp.data.Communities.all.associate { c ->
+            val sh = shapes?.firstOrNull { it.id == c.id }
+            val p = if (sh == null || sh.contains(c.lat, c.lon)) c.lat to c.lon else sh.bounds.centerLat to sh.bounds.centerLon
+            c.id to p
+        }
+        glyphOverlay.selectedId = selectedCommunityId
+        glyphOverlay.topSafePx = topNow
+        glyphOverlay.onTap = { id ->
+            val a = alertsNow.firstOrNull { it.id == id }
+            if (a != null) onAlertClickNow(a) else onCommunitySelectedNow(id)
+        }
+        tempOverlay.avoid = if (useGlyphs) glyphOverlay else alertOverlay
+        map.invalidate()
+    }
+
     // Cámara: seguir la selección (externa o por toque). Al deseleccionar vuelve a la vista general.
     var lastSelected by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(selectedCommunityId, shapes) {
@@ -355,10 +384,10 @@ fun WeatherMap(
         } else emptyList()
         map.invalidate()
     }
-    LaunchedEffect(alerts, showAlerts) {
+    LaunchedEffect(alerts, showAlerts, useGlyphs) {
         val byId = alerts.associateBy { it.id }
         // Se pintan de menor a mayor severidad: la roja queda encima.
-        alertOverlay.dots = if (showAlerts) alerts.sortedBy { it.severity.ordinal }.map {
+        alertOverlay.dots = if (showAlerts && !useGlyphs) alerts.sortedBy { it.severity.ordinal }.map {
             DotsOverlay.Dot(it.lat, it.lon, severityColor(it.severity), "!", 9f, it.id, pin = true)
         } else emptyList()
         alertOverlay.onTap = { id -> byId[id]?.let(onAlertClick) }
