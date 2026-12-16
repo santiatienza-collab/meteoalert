@@ -20,3 +20,8 @@
 - Anadir en Info la atribucion de limites (ver mapas.md). CommunityPicker ya esta en MapScreen (fila propia); redisenar su ubicacion si se desea (API: CommunityPicker(selectedId, severityByCommunity, onSelected, modifier)).
 - WeatherMap(selectedCommunityId, onCommunitySelected, topControlsHeight, extraBottomInset) cableados; navegacion mapa<->aviso via onSelect/onOpenDetails existentes.
 - Nota: el coordinador envio a maps3 una peticion dirigida a feeds3 (fusion Nieve+Frio, lat/lon de alertas, puntos marinos). No aplicada: data/** fuera de ambito de maps.
+
+## feeds4 -> maps / ui: PrecipForecastFeed (lluvia prevista +1/+2/+3 h)
+- `PrecipForecastFeed().fetch(force=false): PrecipForecast?` (bloqueante, IO; caché 15 min; ante fallo devuelve la última válida o null). Archivo data/PrecipForecastGrid.kt.
+- `PrecipForecast(baseTimeMs, stepDeg=0.75, cells: List<PrecipCell>)`; `PrecipCell(lat, lon, mm: List<Double>)` con mm[0]=+1h, mm[1]=+2h, mm[2]=+3h respecto a baseTimeMs (hora en punto UTC actual); NaN/null -> 0.
+- 264 celdas: península+Baleares paso 0,75 (lat 35,8-43,9; lon -9,6-4,5) y Canarias paso 0,5 (celdas de 0,5 deg; el paso global es 0,75). lat/lon son las del punto que devuelve Open-Meteo (celda ajustada). 2 peticiones de 150 puntos. curl: 400 ubicaciones por GET responden 200; superar ~600 req/min da 429.
