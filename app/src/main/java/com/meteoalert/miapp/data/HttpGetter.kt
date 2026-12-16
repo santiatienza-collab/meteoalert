@@ -10,8 +10,9 @@ import java.util.concurrent.TimeUnit
 fun interface HttpGetter { fun get(url: String): String }
 
 class OkHttpGetter(
+    callTimeoutSeconds: Long = 15,
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS).callTimeout(15, TimeUnit.SECONDS).build(),
+        .connectTimeout(8, TimeUnit.SECONDS).callTimeout(callTimeoutSeconds, TimeUnit.SECONDS).build(),
 ) : HttpGetter {
     override fun get(url: String): String = try {
         client.newCall(Request.Builder().url(url).build()).execute().use { r ->

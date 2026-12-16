@@ -36,5 +36,5 @@ Severidad en 3 niveles (amarillo/naranja/rojo, como los avisos oficiales).
 ## Stack y fuentes (solo APIs públicas)
 - Mapa: **OpenStreetMap vía osmdroid** (sin clave).
 - Datos sin clave: **Open-Meteo** (forecast, marine, air-quality/dust → `data/OpenMeteoSource.kt`). Reglas en `data/AlertRules.kt` (con tests).
-- Pendiente (feeds-agent): avisos oficiales **AEMET OpenData** (clave gratuita en `local.properties`) y **MeteoAlarm** (CAP), y fusionarlos con las alertas calculadas.
+- Avisos oficiales: MeteoAlarm (AEMET) sin clave en `data/MeteoAlarm.kt`, fusionados con las calculadas (`AlertMerger`).
 - Pendiente (maps-agent): capa de avisos/radar en el mapa, ubicación del usuario, notificaciones por severidad.

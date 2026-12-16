@@ -8,6 +8,9 @@ enum class AlertType(val label: String, val emoji: String) {
     SNOW("Nieve", "❄️"), COLD("Frío extremo", "🥶"), DUST("Calima", "🏜️")
 }
 
+/** Origen del aviso: OFFICIAL (AEMET vía MeteoAlarm, manda en severidad) o FORECAST (calculado con Open-Meteo). */
+enum class AlertSource { OFFICIAL, FORECAST }
+
 data class WeatherAlert(
     val type: AlertType,
     val severity: Severity,
@@ -17,6 +20,11 @@ data class WeatherAlert(
     /** Inicio/fin del episodio contiguo sobre el umbral amarillo. */
     val startIso: String = whenIso,
     val endIso: String = whenIso,
+    val source: AlertSource = AlertSource.FORECAST,
+    /** Una línea legible para la lista, p. ej. «Niebla densa, visibilidad mínima 80 m, de 02:00 a 09:00». */
+    val summary: String = detail,
+    /** Zonas oficiales afectadas (vacío en FORECAST). */
+    val zones: List<String> = emptyList(),
 ) {
     val advice: List<String> get() = SafetyAdvice.forType(type)
 }

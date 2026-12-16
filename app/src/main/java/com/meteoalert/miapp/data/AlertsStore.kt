@@ -1,0 +1,76 @@
+package com.meteoalert.miapp.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/** Persistencia de la última captura (modo offline tras reiniciar). */
+interface AlertsStore {
+    fun load(): AlertsSnapshot?
+    fun save(snapshot: AlertsSnapshot)
+}
+
+/** Serialización JSON versionada de [AlertsSnapshot]. Pura (testeable). */
+object AlertsJson {
+    private const val VERSION = 1
+
+    fun toJson(s: AlertsSnapshot): String = JSONObject().apply {
+        put("v", VERSION)
+        put("fetchedAtMs", s.fetchedAtMs)
+        put("official", s.officialAvailable)
+        put("alerts", JSONObject().also { m ->
+            s.byCommunity.forEach { (id, list) ->
+                m.put(id, JSONArray().also { a ->
+                    list.forEach { w ->
+                        a.put(JSONObject().apply {
+                            put("type", w.type.name); put("sev", w.severity.name); put("detail", w.detail)
+                            put("when", w.whenIso); put("start", w.startIso); put("end", w.endIso)
+                            put("source", w.source.name); put("summary", w.summary)
+                            put("zones", JSONArray(w.zones))
+                        })
+                    }
+                })
+            }
+        })
+    }.toString()
+
+    /** null si el contenido está corrupto o es de otra versión (se ignora la caché, no se rompe la app). */
+    fun fromJson(text: String): AlertsSnapshot? = try {
+        val o = JSONObject(text)
+        if (o.optInt("v") != VERSION) null else {
+            val m = o.getJSONObject("alerts")
+            val map = m.keys().asSequence().associateWith { id ->
+                val a = m.getJSONArray(id)
+                (0 until a.length()).mapNotNull { i ->
+                    val w = a.getJSONObject(i)
+                    val type = AlertType.values().firstOrNull { it.name == w.optString("type") }
+                    val sev = Severity.values().firstOrNull { it.name == w.optString("sev") }
+                    if (type == null || sev == null) null else {
+                        val z = w.optJSONArray("zones")
+                        WeatherAlert(
+                            type, sev, w.optString("detail"), w.optString("when"), w.optString("start"), w.optString("end"),
+                            AlertSource.values().firstOrNull { it.name == w.optString("source") } ?: AlertSource.FORECAST,
+                            w.optString("summary", w.optString("detail")),
+                            z?.let { zz -> List(zz.length()) { zz.optString(it) } } ?: emptyList(),
+                        )
+                    }
+                }
+            }
+            AlertsSnapshot(map, o.getLong("fetchedAtMs"), o.optBoolean("official"))
+        }
+    } catch (e: Exception) {
+        null
+    }
+}
+
+/** Archivo JSON (p. ej. File(context.cacheDir, "alerts.json")). Escritura atómica (tmp + rename). */
+class FileAlertsStore(private val file: File) : AlertsStore {
+    override fun load(): AlertsSnapshot? =
+        if (!file.exists()) null else runCatching { AlertsJson.fromJson(file.readText()) }.getOrNull()
+
+    override fun save(snapshot: AlertsSnapshot) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeText(AlertsJson.toJson(snapshot))
+        if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+    }
+}
