@@ -5,31 +5,27 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Escudo (protección) -->
-    <path android:pathData="M54,23L79,31V54C79,70 68,80 54,86C40,80 29,70 29,54V31Z">
+    <path android:pathData="M64,40m-15,0a15,15 0 1,0 30,0a15,15 0 1,0 -30,0">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="54"
-                android:startY="23"
-                android:endX="54"
-                android:endY="86"
-                android:startColor="#FFFFFFFF"
-                android:endColor="#FFD3E4F8" />
+                android:startX="52"
+                android:startY="26"
+                android:endX="78"
+                android:endY="54"
+                android:startColor="#FFFFD84D"
+                android:endColor="#FFFF9A1F" />
         </aapt:attr>
     </path>
-    <!-- Nube -->
     <path
-        android:fillColor="#FF1B4F91"
-        android:pathData="M39,52a6,6 0 1,0 12,0a6,6 0 1,0 -12,0
-                          M45,47a8,8 0 1,0 16,0a8,8 0 1,0 -16,0
-                          M55,51a7,7 0 1,0 14,0a7,7 0 1,0 -14,0
-                          M45,51h16v8h-16z" />
-    <!-- Rayo (alerta) -->
+        android:pathData="M64,17V20M64,60V63M41,40H44M84,40H87M47.7,23.7L49.8,25.8M78.2,54.2L80.3,56.3M80.3,23.7L78.2,25.8"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeColor="#FFFFD84D" />
     <path
-        android:fillColor="#FFFFB020"
-        android:pathData="M56,52L48,66H53.5L50.5,79L62,62H56.5L59.5,52Z"
-        android:strokeWidth="1.6"
-        android:strokeLineJoin="round"
-        android:strokeColor="#FFFFFFFF" />
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M26,64a10,10 0 1,0 20,0a10,10 0 1,0 -20,0
+                          M34,58a14,14 0 1,0 28,0a14,14 0 1,0 -28,0
+                          M50,63a11,11 0 1,0 22,0a11,11 0 1,0 -22,0
+                          M36,62h25v12h-25z" />
 </vector>
