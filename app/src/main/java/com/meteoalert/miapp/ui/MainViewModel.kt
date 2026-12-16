@@ -11,6 +11,10 @@ import com.meteoalert.miapp.data.AlertsSnapshot
 import com.meteoalert.miapp.data.CurrentTemperatures
 import com.meteoalert.miapp.data.FeedError
 import com.meteoalert.miapp.data.FileAlertsStore
+import com.meteoalert.miapp.data.PrecipForecast
+import com.meteoalert.miapp.data.PrecipForecastFeed
+import com.meteoalert.miapp.map.ForecastCell
+import com.meteoalert.miapp.map.ForecastGrid
 import com.meteoalert.miapp.data.TempPoint
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +29,8 @@ data class UiState(
     val data: DataState = DataState.Loading,
     val refreshing: Boolean = false,
     val temps: List<TempPoint> = emptyList(),
+    /** Previsión de lluvia (+1..+3 h) para la barra de tiempo de 5 h; null si no está disponible. */
+    val forecast: ForecastGrid? = null,
     /** Comunidad seleccionada: UNA sola fuente de verdad. Mapa = encuadrada + hoja resumen; Alertas = tarjeta expandida. */
     val selectedId: String? = null,
     /** Filtro de comunidad de la lista de Alertas (null = toda España). */
@@ -44,6 +50,7 @@ class MainViewModel(
     private val loadAlerts: (Boolean) -> AlertsResult = AlertsRepository()::getAlerts,
     private val loadTemps: (Boolean) -> List<TempPoint> = CurrentTemperatures()::fetchTemperatures,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val loadForecast: (Boolean) -> PrecipForecast? = PrecipForecastFeed()::fetch,
     /** Última captura en caché (disco) para pintar al arrancar sin esperar a la red. */
     private val lastKnown: () -> AlertsSnapshot? = { null },
 ) : ViewModel() {
@@ -65,12 +72,14 @@ class MainViewModel(
         viewModelScope.launch {
             val alerts = withContext(io) { runCatching { loadAlerts(force) }.getOrNull() }
             val temps = withContext(io) { runCatching { loadTemps(force) }.getOrNull() }
+            val forecast = withContext(io) { runCatching { loadForecast(force) }.getOrNull() }?.toGrid()
             _state.update { s ->
                 s.copy(
                     refreshing = false,
                     data = alerts?.let(AlertsLogic::toDataState) ?: s.data.takeIf { it is DataState.Success }
                         ?: DataState.Error(FeedError.Network),
                     temps = temps ?: s.temps,
+                    forecast = forecast ?: s.forecast,
                 )
             }
         }
@@ -107,3 +116,6 @@ class MainViewModel(
         }
     }
 }
+
+/** Adapta la previsión de data/ a la capa del mapa (map/ no depende de data/). */
+internal fun PrecipForecast.toGrid() = ForecastGrid(baseTimeMs, stepDeg, cells.map { ForecastCell(it.lat, it.lon, it.mm) })

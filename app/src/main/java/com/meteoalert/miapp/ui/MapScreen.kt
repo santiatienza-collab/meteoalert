@@ -112,7 +112,7 @@ fun MapScreen(
             topControlsHeight = controlsHeight, extraBottomInset = if (state.selectedId != null) 150.dp else 0.dp,
             topInset = topPad + titleRowH + 6.dp, bottomInset = bottomInset, onBarHeight = { barHeight = it },
             radarFrameMs = radarFrameMs,
-            forecast = if (demo) remember { com.meteoalert.miapp.map.ForecastDemo.front(System.currentTimeMillis() / 3_600_000L * 3_600_000L) } else null,
+            forecast = if (demo) remember { com.meteoalert.miapp.map.ForecastDemo.front(System.currentTimeMillis() / 3_600_000L * 3_600_000L) } else state.forecast,
         )
         // Controles superiores: título + Opciones, y UNA barra fina (comunidad | capas y tipos de aviso).
         Column(
