@@ -18,17 +18,4 @@
                 android:endColor="#FF2A6AA8" />
         </aapt:attr>
     </path>
-    <!-- Isobaras muy tenues -->
-    <path
-        android:pathData="M-4,30C22,18 40,40 66,28S96,22 112,30"
-        android:strokeWidth="1"
-        android:strokeColor="#1FFFFFFF" />
-    <path
-        android:pathData="M-4,48C22,36 40,58 66,46S96,40 112,48"
-        android:strokeWidth="1"
-        android:strokeColor="#17FFFFFF" />
-    <path
-        android:pathData="M-4,84C22,72 40,94 66,82S96,76 112,84"
-        android:strokeWidth="1"
-        android:strokeColor="#14FFFFFF" />
 </vector>

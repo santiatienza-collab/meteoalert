@@ -5,52 +5,31 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Halo del sol -->
-    <path
-        android:pathData="M68,40m-15,0a15,15 0 1,0 30,0a15,15 0 1,0 -30,0"
-        android:strokeWidth="1.2"
-        android:strokeColor="#40FFC845" />
-    <!-- Sol -->
-    <path android:pathData="M68,40m-10.5,0a10.5,10.5 0 1,0 21,0a10.5,10.5 0 1,0 -21,0">
+    <!-- Escudo (protección) -->
+    <path android:pathData="M54,23L79,31V54C79,70 68,80 54,86C40,80 29,70 29,54V31Z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="60"
-                android:startY="30"
-                android:endX="76"
-                android:endY="50"
-                android:startColor="#FFFFD35A"
-                android:endColor="#FFFF9A1F" />
+                android:startX="54"
+                android:startY="23"
+                android:endX="54"
+                android:endY="86"
+                android:startColor="#FFFFFFFF"
+                android:endColor="#FFD3E4F8" />
         </aapt:attr>
     </path>
     <!-- Nube -->
     <path
-        android:pathData="M29,58a9,9 0 1,0 18,0a9,9 0 1,0 -18,0
-                          M37,52a13,13 0 1,0 26,0a13,13 0 1,0 -26,0
-                          M53,57a10,10 0 1,0 20,0a10,10 0 1,0 -20,0
-                          M38,58h25v9h-25z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="linear"
-                android:startX="50"
-                android:startY="38"
-                android:endX="50"
-                android:endY="68"
-                android:startColor="#FFFFFFFF"
-                android:endColor="#FFC9DDF5" />
-        </aapt:attr>
-    </path>
-    <!-- Lluvia -->
-    <path
-        android:pathData="M37,72L34,80M69,70L66,78"
-        android:strokeWidth="3"
-        android:strokeLineCap="round"
-        android:strokeColor="#FF7CC4FF" />
-    <!-- Rayo -->
+        android:fillColor="#FF1B4F91"
+        android:pathData="M39,52a6,6 0 1,0 12,0a6,6 0 1,0 -12,0
+                          M45,47a8,8 0 1,0 16,0a8,8 0 1,0 -16,0
+                          M55,51a7,7 0 1,0 14,0a7,7 0 1,0 -14,0
+                          M45,51h16v8h-16z" />
+    <!-- Rayo (alerta) -->
     <path
         android:fillColor="#FFFFB020"
-        android:pathData="M54,63L47,76H52.5L50,87L60,72H55L58,63Z"
-        android:strokeWidth="1.4"
+        android:pathData="M56,52L48,66H53.5L50.5,79L62,62H56.5L59.5,52Z"
+        android:strokeWidth="1.6"
         android:strokeLineJoin="round"
-        android:strokeColor="#FF14355F" />
+        android:strokeColor="#FFFFFFFF" />
 </vector>
