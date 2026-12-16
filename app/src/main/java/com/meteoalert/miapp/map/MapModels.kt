@@ -44,3 +44,13 @@ fun severityColor(s: Severity): Int = when (s) {
     Severity.ORANGE -> 0xFFF57C00.toInt()
     Severity.RED -> 0xFFD32F2F.toInt()
 }
+
+/** Regiones de acceso rápido de cámara (N, E, S, W). */
+enum class MapRegion(val north: Double, val east: Double, val south: Double, val west: Double) {
+    PENINSULA(44.0, 4.8, 35.6, -9.8),
+    BALEARES(40.4, 4.8, 38.4, 0.9),
+    CANARIAS(29.6, -13.0, 27.4, -18.6),
+}
+
+/** Petición de mover la cámara; [token] distinto en cada pulsación para repetir la misma región. */
+data class CameraRequest(val region: MapRegion, val token: Int)

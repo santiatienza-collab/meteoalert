@@ -32,7 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -227,6 +227,13 @@ fun WeatherMap(
     showAlerts: Boolean = true,
     showRadar: Boolean = true,
     onAlertClick: (CommunityAlert) -> Unit = {},
+    /** Espacio reservado arriba (barra de estado + controles) para el botón de ubicación. */
+    topInset: androidx.compose.ui.unit.Dp = 0.dp,
+    /** Espacio reservado abajo (barra de navegación flotante): la barra de radar se coloca encima. */
+    bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
+    cameraRequest: CameraRequest? = null,
+    /** Alto total (dp) que ocupa la barra de radar, para que otros elementos se apilen encima. */
+    onBarHeight: (androidx.compose.ui.unit.Dp) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     var zoom by remember { mutableStateOf(5.0) }
@@ -354,6 +361,12 @@ fun WeatherMap(
         val glass = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
         var opacityOpen by remember { mutableStateOf(false) }
         val barH = if (showRadar) (if (opacityOpen) 84.dp else 44.dp) else 0.dp
+        LaunchedEffect(barH) { onBarHeight(if (showRadar) barH + 16.dp else 0.dp) }
+        LaunchedEffect(cameraRequest) {
+            cameraRequest?.let { r ->
+                map.zoomToBoundingBox(BoundingBox(r.region.north, r.region.east, r.region.south, r.region.west), true, 24)
+            }
+        }
         Surface(
             onClick = {
                 val granted = androidx.core.content.ContextCompat.checkSelfPermission(
@@ -361,24 +374,24 @@ fun WeatherMap(
                 ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                 if (granted) goToMe(ctx, map, meOverlay) else launcher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
             },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = barH + 18.dp).size(44.dp),
+            modifier = Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = topInset).size(48.dp),
             shape = CircleShape, color = glass, shadowElevation = 4.dp,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Place, contentDescription = "Mi ubicación", tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.MyLocation, contentDescription = "Mi ubicación", tint = MaterialTheme.colorScheme.primary)
             }
         }
 
         Text(
             ATTRIBUTION, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = barH + 10.dp),
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = bottomInset + barH + 20.dp),
         )
 
         if (showRadar) {
             Surface(
-                Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.dp, vertical = 8.dp).fillMaxWidth()
+                Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomInset + 8.dp).fillMaxWidth()
                     .animateContentSize(),
-                shape = RoundedCornerShape(22.dp), color = glass, shadowElevation = 4.dp,
+                shape = RoundedCornerShape(22.dp), color = glass, contentColor = MaterialTheme.colorScheme.onSurface, shadowElevation = 4.dp,
             ) {
                 val f = frames
                 if (f == null) {

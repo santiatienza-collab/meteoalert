@@ -21,10 +21,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         AlertNotifier.createChannels(this)
         AlertCheckWorker.schedule(this)
-        deepLinkKey = intent?.getStringExtra(AlertNotifier.EXTRA_ALERT_KEY)
+        // Solo en el primer arranque: al rotar no se reprocesa el deep link.
+        if (savedInstanceState == null) deepLinkKey = intent?.getStringExtra(AlertNotifier.EXTRA_ALERT_KEY)
         setContent {
             MeteoalertTheme {
-                MeteoApp(deepLinkKey = deepLinkKey, onDeepLinkHandled = { deepLinkKey = null })
+                MeteoApp(deepLinkKey = deepLinkKey, onDeepLinkHandled = { deepLinkKey = null; intent?.removeExtra(AlertNotifier.EXTRA_ALERT_KEY) })
             }
         }
     }

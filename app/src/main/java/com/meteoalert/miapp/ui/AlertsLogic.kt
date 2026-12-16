@@ -51,6 +51,13 @@ object AlertsLogic {
             )
     }
 
+
+    /** Resumen global para la cabecera: nº de avisos, comunidades afectadas y el más grave. */
+    fun hero(snap: AlertsSnapshot?, communities: List<Community> = Communities.all): HeroSummary {
+        val rows = rows(snap, emptySet(), communities).filter { it.alerts.isNotEmpty() }
+        val worst = rows.firstOrNull()?.let { it.community to it.alerts.first() }
+        return HeroSummary(rows.sumOf { it.alerts.size }, rows.size, worst)
+    }
     /** Tipos presentes en el snapshot, en orden del enum. */
     fun availableTypes(snap: AlertsSnapshot?): List<AlertType> {
         val present = snap?.byCommunity?.values?.flatten()?.map { it.type }?.toSet().orEmpty()
@@ -85,3 +92,5 @@ object AlertsLogic {
     fun formatRange(a: WeatherAlert): String =
         if (a.startIso == a.endIso) formatIso(a.startIso) else "${formatIso(a.startIso)} – ${formatIso(a.endIso)}"
 }
+
+data class HeroSummary(val alertCount: Int, val communityCount: Int, val worst: Pair<Community, WeatherAlert>?)
