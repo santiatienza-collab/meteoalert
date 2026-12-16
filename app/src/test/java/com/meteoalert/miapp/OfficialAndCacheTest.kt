@@ -64,7 +64,7 @@ class OfficialAndCacheTest {
             warning("v1", "3; orange; Severe", "10; Rain", future),
             warning("v2", "2; yellow; Moderate", "10; Rain", future, refs = "AEMET,v1,2026-12-16T09:00:00+01:00", msg = "Update"),
         )
-        assertEquals(listOf("a", "v2"), MeteoAlarmParser.parse(b, now).map { it.identifier })
+        assertEquals(listOf("a", "fire", "v2"), MeteoAlarmParser.parse(b, now).map { it.identifier })
     }
 
     @Test fun parse_garbage_is_typed_error() {

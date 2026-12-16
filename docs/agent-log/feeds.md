@@ -18,3 +18,16 @@ Diagnóstico (16-12-2026, fixtures reales en app/src/test/resources/fixtures):
 Cambios: AlertRules con persistencia + topes (niebla máx. amarillo, calima/tormenta máx. naranja, rojo solo variables físicas extremas), lluvia 12 h y nieve 24 h acumuladas, umbrales de oleaje 4/6/8 m y calima 100/250/500; WeatherAlert.source/summary/zones; MeteoAlarmFeed + parser (zonas EMMA_ID -> comunidad); AlertMerger/MergedAlertsFeed; AlertsStore/FileAlertsStore (caché en disco) + AlertsSnapshot.ageMs/officialAvailable + AlertsRepository.lastKnown().
 Resultado con los datos reales: alertas ROJAS 6 -> 0; comunidades en rojo 6 -> 0; alertas totales previsión 18 -> 15 (todas amarillas); tests 29 -> 50, 0 fallos; build OK.
 Sin verificar: umbrales exactos de Meteoalerta por zona (aquí genéricos, marcados orientativos); correspondencia EMMA_ID->comunidad deducida de las areaDesc del feed (rangos contiguos), sin documentación oficial; comportamiento en móvil real (no se usó adb).
+
+## Iteración 3 (agent/feeds3): WIND «Viento», 13 alertas nuevas, Nieve y frío, puntos de mar
+Antes (fixtures viejos 16-12-2026): 9 tipos, 15 alertas previsión (todas amarillas, 0 rojas), 50 tests, 3 peticiones (forecast, marine capitales, air).
+Después (fixtures nuevos, mismos día/hora aprox.): 22 alertas de previsión (22 amarillas, 0 rojas, 0 rojas tras fusionar con oficial), 70 tests OK, 3 peticiones (forecast 280 KB, marine 34 puntos de mar, air).
+Tipos nuevos que salen hoy: Nieve y frío por hielo en carretera (CLM, CYL, MAD), Mar de fondo (CNT, PVA), Calidad del aire (CAT, MAD). Calma el resto (no hay ola de calor, UV, incendio, inundación ni granizo en diciembre).
+Decisiones:
+- WIND: label «Viento». SNOW+COLD(+hielo en carretera) fusionados en SNOW_COLD «Nieve y frío»; roadNote = estimación + DGT. Heladas (FROST) solo si no hay SNOW_COLD. FEELS_LIKE solo si no hay HEAT ni SNOW_COLD.
+- Oficial MeteoAlarm: tipos presentes hoy en el feed 1,2,3,4,5,6,7,10 (todos mapeados); 8 FIRE, 9 AVALANCHE, 11 FLOOD, 12 RAIN, >=13 OTHER. 7 (coastalevent) sigue siendo WAVES (no se creó otro «Costero» para no duplicar con el oleaje).
+- Variables verificadas con curl (200 y datos): forecast relative_humidity_2m, apparent_temperature, uv_index, cape, lifted_index, past_days=3, daily tmax/tmin; air european_aqi, pm2_5, pm10, ozone; marine wave_period, swell_wave_height, swell_wave_period.
+- flood-api (river_discharge) responde pero da caudal de la celda sin umbrales/periodo de retorno: no viable sin referencia, no se usa. Inundación = lluvia acumulada 24/48 h (incluye 72 h previas) con tope naranja.
+- Oleaje: 34 puntos de mar (SeaPoints), una petición; se usa el punto con la ola más alta y se guardan lat/lon de su celda en WeatherAlert. Interior sin oleaje.
+- DGT: https://nap.dgt.es/datex2/v3/dgt/SituationPublication/datex2_v37.xml responde 200 SIN clave (XML 4 MB, hoy 951 situationRecord, hay iceRoad/slipperyRoad/roadSurfaceInPoorCondition). infocar.dgt.es/datex2 da 502. NO integrado (4 MB por refresco, geolocalizar cada registro): propuesta futura, ver handoff. Mientras, roadNote dice «estimación» y remite a DGT 011 · infocar.dgt.es.
+Sin verificar: umbrales regionales de ola de calor/incendio (genéricos), comportamiento con nieve real (hoy no nieva: probado con datos sintéticos), móvil.

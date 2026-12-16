@@ -27,6 +27,8 @@ object AlertsJson {
                             put("when", w.whenIso); put("start", w.startIso); put("end", w.endIso)
                             put("source", w.source.name); put("summary", w.summary)
                             put("zones", JSONArray(w.zones))
+                            w.roadNote?.let { put("road", it) }
+                            w.lat?.let { put("lat", it) }; w.lon?.let { put("lon", it) }
                         })
                     }
                 })
@@ -43,7 +45,8 @@ object AlertsJson {
                 val a = m.getJSONArray(id)
                 (0 until a.length()).mapNotNull { i ->
                     val w = a.getJSONObject(i)
-                    val type = AlertType.values().firstOrNull { it.name == w.optString("type") }
+                    val tn = w.optString("type").let { if (it == "SNOW" || it == "COLD" || it == "ICE") "SNOW_COLD" else it }
+                    val type = AlertType.values().firstOrNull { it.name == tn }
                     val sev = Severity.values().firstOrNull { it.name == w.optString("sev") }
                     if (type == null || sev == null) null else {
                         val z = w.optJSONArray("zones")
@@ -52,6 +55,8 @@ object AlertsJson {
                             AlertSource.values().firstOrNull { it.name == w.optString("source") } ?: AlertSource.FORECAST,
                             w.optString("summary", w.optString("detail")),
                             z?.let { zz -> List(zz.length()) { zz.optString(it) } } ?: emptyList(),
+                            if (w.has("road")) w.optString("road") else null,
+                            if (w.has("lat")) w.optDouble("lat") else null, if (w.has("lon")) w.optDouble("lon") else null,
                         )
                     }
                 }

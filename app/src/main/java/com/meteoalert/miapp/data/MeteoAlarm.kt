@@ -10,7 +10,7 @@ import java.util.TimeZone
  * Avisos OFICIALES de AEMET publicados en MeteoAlarm, sin clave:
  *   GET https://feeds.meteoalarm.org/api/v1/warnings/feeds-spain   (JSON, ~1,7 MB, sin gzip)
  * Verificado con curl el 2026-12-16 (200 OK, 276 avisos, es-ES + en-GB). Cada aviso trae uno o varios `info` con
- * zonas AEMET (geocode EMMA_ID "ESnnn"), nivel (awareness_level 1..4) y tipo (awareness_type 1..13).
+ * zonas AEMET (geocode EMMA_ID "ESnnn"), nivel (awareness_level 1..4) y tipo (awareness_type 1..12 (+13 otros)).
  */
 object MeteoAlarm {
     const val URL = "https://feeds.meteoalarm.org/api/v1/warnings/feeds-spain"
@@ -49,14 +49,17 @@ object MeteoAlarm {
 
     fun typeOf(awarenessType: Int): AlertType? = when (awarenessType) {
         1 -> AlertType.WIND
-        2 -> AlertType.SNOW
+        2 -> AlertType.SNOW_COLD
         3 -> AlertType.STORM
         4 -> AlertType.FOG
         5 -> AlertType.HEAT
-        6 -> AlertType.COLD
+        6 -> AlertType.SNOW_COLD
         7 -> AlertType.WAVES
-        10, 11, 12 -> AlertType.RAIN // lluvia, inundación, lluvia-inundación
-        else -> null // 8 incendio forestal, 9 aludes, 13 otros: sin tipo en la app
+        8 -> AlertType.FIRE
+        9 -> AlertType.AVALANCHE
+        10, 12 -> AlertType.RAIN // lluvia, lluvia-inundación
+        11 -> AlertType.FLOOD
+        else -> if (awarenessType >= 13) AlertType.OTHER else null // 13+ (otros): aviso genérico, nunca se pierde
     }
 
     fun severityOf(level: Int): Severity? = when (level) {
@@ -183,7 +186,10 @@ class MeteoAlarmFeed(
             val summary = "${AlertText.title(type)}: aviso $color de AEMET$where, ${AlertText.range(start, end)}"
                 .trimEnd(' ', ',')
             val detail = sel.map { it.description }.firstOrNull { it.isNotBlank() } ?: "Aviso $color de AEMET"
-            WeatherAlert(type, sev, detail, start, start, end, AlertSource.OFFICIAL, summary, zones)
+            val road = if (type == AlertType.SNOW_COLD) {
+                AlertText.roadNote(start, end, snow = true, ice = true).replace("Es una estimación de la zona con modelo meteorológico, no el estado real de cada vía. ", "Aviso oficial de zona, no el estado de cada vía. ")
+            } else null
+            WeatherAlert(type, sev, detail, start, start, end, AlertSource.OFFICIAL, summary, zones, road)
         }.sortedByDescending { it.severity.ordinal }
     }
 }

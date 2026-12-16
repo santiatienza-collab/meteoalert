@@ -19,7 +19,11 @@ object AlertMerger {
             val o = official[id].orEmpty()
             val officialTypes = o.map { it.type }.toSet()
             val extra = f.filter { it.type !in officialTypes }.map {
-                val sev = if (it.severity == Severity.RED) Severity.ORANGE else it.severity
+                // Rojo de previsión solo para UV (variable física); el resto lo da únicamente el aviso oficial.
+                val sev = when {
+                    it.severity == Severity.RED && it.type != AlertType.UV -> Severity.ORANGE
+                    else -> it.severity
+                }
                 it.copy(severity = sev, summary = it.summary + " (previsión, sin aviso oficial)")
             }
             (o + extra).sortedWith(compareByDescending<WeatherAlert> { it.severity.ordinal }.thenBy { it.source.ordinal })

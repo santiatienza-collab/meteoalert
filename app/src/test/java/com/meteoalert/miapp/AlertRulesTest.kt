@@ -28,13 +28,13 @@ class AlertRulesTest {
 
     @Test fun cold_red_when_sustained() {
         val a = AlertRules.evaluate(HourlyData(times(4), temperature = listOf(-16.0, -16.0, 0.0, 0.0)))
-        assertEquals(Severity.RED, a.of(AlertType.COLD)!!.severity)
+        assertEquals(Severity.RED, a.of(AlertType.SNOW_COLD)!!.severity)
     }
 
     @Test fun storm_single_hour_is_yellow_hail_is_orange_never_red() {
         val s = AlertRules.evaluate(HourlyData(times(4), weatherCode = listOf(3.0, 95.0, 3.0, 3.0))).single()
         assertEquals(Severity.YELLOW, s.severity)
-        val h = AlertRules.evaluate(HourlyData(times(4), weatherCode = listOf(3.0, 99.0, 3.0, 3.0))).single()
+        val h = AlertRules.evaluate(HourlyData(times(4), weatherCode = listOf(3.0, 99.0, 3.0, 3.0))).single { it.type == AlertType.STORM }
         assertEquals(Severity.ORANGE, h.severity)
         val long = AlertRules.evaluate(HourlyData(times(5), weatherCode = listOf(95.0, 95.0, 95.0, 3.0, 3.0))).single()
         assertEquals(Severity.ORANGE, long.severity)
@@ -87,7 +87,7 @@ class AlertRulesTest {
 
     @Test fun snow_accumulated_24h() {
         val a = AlertRules.evaluate(HourlyData(times(6), snowfall = d(6) { 1.0 })).single()
-        assertEquals(AlertType.SNOW, a.type)
+        assertEquals(AlertType.SNOW_COLD, a.type)
         assertEquals(Severity.YELLOW, a.severity) // 6 cm
     }
 

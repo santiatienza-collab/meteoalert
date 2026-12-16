@@ -17,32 +17,15 @@ class OpenMeteoAlertsFeed(
 
     override fun fetchAlerts(communities: List<Community>): Map<String, List<WeatherAlert>> {
         if (communities.isEmpty()) return emptyMap()
-        val q = "latitude=${communities.joinToString(",") { it.lat.toString() }}" +
-            "&longitude=${communities.joinToString(",") { it.lon.toString() }}&forecast_days=2&timezone=auto"
-        val base = OpenMeteoParser.parseForecast(
-            get(
-                "https://api.open-meteo.com/v1/forecast?$q&wind_speed_unit=kmh&hourly=" +
-                    "temperature_2m,precipitation,snowfall,weather_code,wind_gusts_10m,visibility",
-            ),
-        )
-        if (base.size != communities.size) {
-            throw FeedException(FeedError.Parse("${base.size} puntos, esperados ${communities.size}"))
-        }
+        val base = get(OpenMeteoBatch.forecastUrl(communities))
         // Fuentes opcionales: si fallan, se evalúa sin ellas.
-        val waves = runCatching {
-            OpenMeteoParser.parseSeries(get("https://marine-api.open-meteo.com/v1/marine?$q&hourly=wave_height"), "wave_height")
-        }.getOrNull()
-        val dust = runCatching {
-            OpenMeteoParser.parseSeries(get("https://air-quality-api.open-meteo.com/v1/air-quality?$q&hourly=dust"), "dust")
-        }.getOrNull()
-        return communities.indices.associate { i ->
-            communities[i].id to AlertRules.evaluate(
-                base[i].copy(
-                    waveHeight = waves?.getOrNull(i) ?: emptyList(),
-                    dust = dust?.getOrNull(i) ?: emptyList(),
-                ),
-            )
+        val marine = runCatching { get(OpenMeteoBatch.marineUrl()) }.getOrNull()
+        val air = runCatching { get(OpenMeteoBatch.airUrl(communities)) }.getOrNull()
+        val data = OpenMeteoBatch.assemble(base, marine, air, communities)
+        if (data.size != communities.size) {
+            throw FeedException(FeedError.Parse("${data.size} puntos, esperados ${communities.size}"))
         }
+        return communities.indices.associate { i -> communities[i].id to AlertRules.evaluate(data[i]) }
     }
 }
 

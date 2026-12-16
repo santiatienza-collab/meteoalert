@@ -9,3 +9,10 @@
 - AlertsSnapshot: `officialAvailable`, `ageMs(now)` ("actualizado hace X"). AlertsResult.Error.cached ahora también viene de disco.
 - Caché en disco: MainViewModel crea `AlertsRepository()` sin store. Para activarla (UI): `AlertsRepository(store = FileAlertsStore(File(context.cacheDir, "alerts.json")))` y pintar `repo.lastKnown()` al arrancar.
 - Sugerencia UI: distinguir OFFICIAL (insignia "AEMET") de FORECAST ("previsión"); la severidad de mapa ya sale de maxSeverity() sin cambios.
+
+## feeds3 -> ui / maps (API nueva, 16-12-2026)
+- AlertType final: RAIN, STORM, HEAT, FOG, WIND("Viento"), WAVES, SNOW_COLD("Nieve y frío"; SUSTITUYE a SNOW, COLD e ICE), DUST, FROST("Heladas"), HEATWAVE, FEELS_LIKE, HAIL, UV, AIR, FIRE("Incendios"), FLOOD("Inundaciones"), SWELL("Mar de fondo"), AVALANCHE, OTHER. Cargas de caché antigua con SNOW/COLD/ICE se migran a SNOW_COLD.
+- WeatherAlert nuevos (con defecto): `roadNote: String?` (SNOW_COLD: estimación de nieve/hielo en calzada + rango horario + DGT; mostrar en detalle), `lat/lon: Double?` (punto del fenómeno; OLEAJE y MAR DE FONDO = punto de mar; null = centro de comunidad).
+- Necesité tocar ui/Components.kt (`AlertType.icon()` es un `when` exhaustivo): iconos PROVISIONALES para los tipos nuevos (AcUnit/Thermostat/Thunderstorm/WbSunny/Air/Warning/WaterDrop/Waves). ui-agent: refinar. Emojis en AlertType.emoji.
+- Pendiente UI: filtros por tipo (AlertsLogic usa AlertType.entries), mostrar roadNote, distinguir FORECAST «estimado» (FIRE, FLOOD, ICE dentro de SNOW_COLD).
+- Propuesta DGT (data, futura): leer datex2_v37.xml (sin clave) y mostrar incidencias iceRoad/slipperyRoad reales por comunidad; requiere parser SAX y caché larga (4 MB).

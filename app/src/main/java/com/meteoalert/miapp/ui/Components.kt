@@ -80,9 +80,16 @@ fun AlertType.icon(): ImageVector = when (this) {
     AlertType.FOG -> Icons.Filled.Cloud
     AlertType.WIND -> Icons.Filled.Air
     AlertType.WAVES -> Icons.Filled.Waves
-    AlertType.SNOW -> Icons.Filled.AcUnit
-    AlertType.COLD -> Icons.Filled.Thermostat
     AlertType.DUST -> Icons.Filled.Grain
+    // Provisional (feeds3) para que compile el when; ui-agent puede refinarlo.
+    AlertType.FROST, AlertType.AVALANCHE, AlertType.SNOW_COLD -> Icons.Filled.AcUnit
+    AlertType.HEATWAVE, AlertType.FEELS_LIKE -> Icons.Filled.Thermostat
+    AlertType.HAIL -> Icons.Filled.Thunderstorm
+    AlertType.UV -> Icons.Filled.WbSunny
+    AlertType.AIR -> Icons.Filled.Air
+    AlertType.FIRE, AlertType.OTHER -> Icons.Filled.Warning
+    AlertType.FLOOD -> Icons.Filled.WaterDrop
+    AlertType.SWELL -> Icons.Filled.Waves
 }
 
 /** Etiqueta de severidad: icono + texto (no depende solo del color). */
