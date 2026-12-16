@@ -1,117 +1,159 @@
 package com.meteoalert.miapp.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import android.Manifest
+import android.content.Context
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.meteoalert.miapp.data.Communities
 import com.meteoalert.miapp.data.Severity
-import com.meteoalert.miapp.data.WeatherAlert
-import org.osmdroid.config.Configuration
-import org.osmdroid.events.MapEventsReceiver
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.MapEventsOverlay
-import org.osmdroid.views.overlay.Marker
+import com.meteoalert.miapp.notifications.AlertNotifier
+import kotlinx.coroutines.delay
 
-private fun Severity.color() = when (this) {
-    Severity.YELLOW -> Color(0xFFF9A825)
-    Severity.ORANGE -> Color(0xFFEF6C00)
-    Severity.RED -> Color(0xFFC62828)
+enum class Tab(val label: String, val icon: ImageVector) {
+    MAP("Mapa", Icons.Filled.Place),
+    ALERTS("Alertas", Icons.Filled.Notifications),
+    INFO("Info", Icons.Filled.Info),
 }
+
+private const val REFRESH_MS = 10 * 60_000L
+private const val PREFS = "ui_prefs"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MeteoApp(vm: MainViewModel = viewModel()) {
-    val s by vm.state.collectAsStateWithLifecycle()
-    Scaffold(topBar = { TopAppBar(title = { Text("Meteoalert") }) }) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            OsmMap(s.lat, s.lon, onPick = vm::load, modifier = Modifier.weight(1f).fillMaxWidth())
-            Column(Modifier.weight(1f).padding(12.dp)) {
-                Text("Toca el mapa para elegir lugar", style = MaterialTheme.typography.labelMedium)
-                Spacer(Modifier.height(8.dp))
-                when {
-                    s.loading -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                    s.error -> Text("No se pudieron cargar los datos. Revisa la conexión.", color = MaterialTheme.colorScheme.error)
-                    s.alerts.isEmpty() -> Text("✅ Sin alertas en las próximas 48 h", style = MaterialTheme.typography.titleMedium)
-                    else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(s.alerts) { AlertCard(it) }
+fun MeteoApp(deepLinkKey: String?, onDeepLinkHandled: () -> Unit, vm: MainViewModel = viewModel()) {
+    val ctx = LocalContext.current
+    val prefs = remember { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    val state by vm.state.collectAsStateWithLifecycle()
+    var tab by rememberSaveable { mutableStateOf(Tab.MAP) }
+    var promptDismissed by remember { mutableStateOf(prefs.getBoolean("notif_prompt_dismissed", false)) }
+    var permissionGranted by remember { mutableStateOf(AlertNotifier.hasPermission(ctx)) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permissionGranted = it }
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    // Comunidad seguida: se restaura al iniciar y se guarda al cambiar.
+    LaunchedEffect(Unit) { if (state.selectedId == null) vm.select(prefs.getString("community", null)) }
+    LaunchedEffect(state.selectedId) { state.selectedId?.let { prefs.edit().putString("community", it).apply() } }
+
+    // Deep link desde una notificación: abre la comunidad en la pestaña Alertas.
+    LaunchedEffect(deepLinkKey) {
+        if (deepLinkKey != null) {
+            vm.select(AlertsLogic.communityOfKey(deepLinkKey))
+            tab = Tab.ALERTS
+            onDeepLinkHandled()
+        }
+    }
+
+    // Refresco automático cada ~10 min y reloj de antigüedad mientras la app es visible.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            nowMs = System.currentTimeMillis()
+            vm.refresh(force = false)
+            var elapsed = 0L
+            while (true) {
+                delay(30_000)
+                elapsed += 30_000
+                nowMs = System.currentTimeMillis()
+                if (elapsed >= REFRESH_MS) { elapsed = 0; vm.refresh(force = true) }
+            }
+        }
+    }
+
+    // Notificar alertas naranja/roja nuevas de la comunidad seguida (AlertNotifier de-duplica).
+    val success = state.data as? DataState.Success
+    LaunchedEffect(success?.snapshot?.fetchedAtMs, state.selectedId, permissionGranted) {
+        val snap = success?.snapshot ?: return@LaunchedEffect
+        if (success.offlineError != null) return@LaunchedEffect
+        val active = Communities.all.flatMap { c ->
+            AlertsLogic.notifiable(snap.alertsFor(c.id)).map { AlertsLogic.alertKey(c.id, it.type) }
+        }.toSet()
+        AlertNotifier.retainActive(ctx, active)
+        val sel = state.selectedId?.let { Communities.byId(it) } ?: return@LaunchedEffect
+        AlertsLogic.notifiable(snap.alertsFor(sel.id)).forEach { a ->
+            AlertNotifier.notify(
+                ctx, AlertsLogic.alertKey(sel.id, a.type), "${sel.name}: ${a.type.label} (${a.severity.label})",
+                a.detail, a.severity, Severity.ORANGE,
+            )
+        }
+    }
+
+    val needsPrompt = Build.VERSION.SDK_INT >= 33 && !permissionGranted && !promptDismissed
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Meteoalert") },
+                actions = {
+                    IconButton(onClick = { vm.refresh(force = true) }, enabled = !state.refreshing) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Actualizar datos")
                     }
+                },
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                Tab.entries.forEach { t ->
+                    NavigationBarItem(
+                        selected = tab == t, onClick = { tab = t },
+                        icon = { Icon(t.icon, contentDescription = null) }, label = { Text(t.label) },
+                    )
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun AlertCard(a: WeatherAlert) {
-    Row(
-        Modifier.fillMaxWidth()
-            .background(a.severity.color().copy(alpha = 0.12f), RoundedCornerShape(16.dp))
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(a.type.emoji, style = MaterialTheme.typography.headlineMedium)
-        Column(Modifier.weight(1f)) {
-            Text("${a.type.label} · ${a.severity.label}", style = MaterialTheme.typography.titleSmall, color = a.severity.color())
-            Text(a.detail, style = MaterialTheme.typography.bodyMedium)
-            Text(a.whenIso.replace('T', ' '), style = MaterialTheme.typography.labelSmall)
-        }
-    }
-}
-
-@Composable
-fun OsmMap(lat: Double, lon: Double, onPick: (Double, Double) -> Unit, modifier: Modifier = Modifier) {
-    val ctx = LocalContext.current
-    remember { Configuration.getInstance().userAgentValue = ctx.packageName; true }
-    val pick by rememberUpdatedState(onPick)
-    AndroidView(
-        modifier = modifier,
-        factory = { c ->
-            MapView(c).apply {
-                setTileSource(TileSourceFactory.MAPNIK)
-                setMultiTouchControls(true)
-                controller.setZoom(6.0)
-                overlays.add(0, MapEventsOverlay(object : MapEventsReceiver {
-                    override fun singleTapConfirmedHelper(p: GeoPoint): Boolean { pick(p.latitude, p.longitude); return true }
-                    override fun longPressHelper(p: GeoPoint) = false
-                }))
+        },
+    ) { pad ->
+        Box(Modifier.padding(pad)) {
+            when (tab) {
+                Tab.MAP -> MapScreen(
+                    state, nowMs, vm::setRadar, vm::setTemps, vm::setAlerts,
+                    onSelect = vm::select, onOpenDetails = { tab = Tab.ALERTS },
+                )
+                Tab.ALERTS -> AlertsScreen(
+                    state, nowMs, needsPrompt,
+                    onToggleType = vm::toggleType, onClearFilter = vm::clearFilter, onSelect = vm::select,
+                    onEnableNotifs = { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                    onDismissPrompt = {
+                        promptDismissed = true
+                        prefs.edit().putBoolean("notif_prompt_dismissed", true).apply()
+                    },
+                    onRetry = { vm.refresh(force = true) },
+                )
+                Tab.INFO -> InfoScreen()
             }
-        },
-        update = { map ->
-            val p = GeoPoint(lat, lon)
-            map.overlays.removeAll { it is Marker }
-            map.overlays.add(Marker(map).apply { position = p; setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM) })
-            map.controller.animateTo(p)
-            map.invalidate()
-        },
-        onRelease = { it.onDetach() },
-    )
+            if (state.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    }
 }
