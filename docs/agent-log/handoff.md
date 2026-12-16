@@ -25,3 +25,7 @@
 - `PrecipForecastFeed().fetch(force=false): PrecipForecast?` (bloqueante, IO; caché 15 min; ante fallo devuelve la última válida o null). Archivo data/PrecipForecastGrid.kt.
 - `PrecipForecast(baseTimeMs, stepDeg=0.75, cells: List<PrecipCell>)`; `PrecipCell(lat, lon, mm: List<Double>)` con mm[0]=+1h, mm[1]=+2h, mm[2]=+3h respecto a baseTimeMs (hora en punto UTC actual); NaN/null -> 0.
 - 264 celdas: península+Baleares paso 0,75 (lat 35,8-43,9; lon -9,6-4,5) y Canarias paso 0,5 (celdas de 0,5 deg; el paso global es 0,75). lat/lon son las del punto que devuelve Open-Meteo (celda ajustada). 2 peticiones de 150 puntos. curl: 400 ubicaciones por GET responden 200; superar ~600 req/min da 429.
+
+## feeds4 -> ui / maps: oleaje
+- Hay VARIAS alertas WAVES por comunidad (una por zona costera oficial, `zones` = [nombre de zona], `lat/lon` en el mar). La UI debe agrupar/pintar por (type, lat, lon), no asumir una por tipo. Previsión: también una por costa (Andalucía).
+- AIR: label «Calidad del aire».

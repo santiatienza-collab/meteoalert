@@ -118,11 +118,18 @@ object OpenMeteoBatch {
             val id = communities.getOrNull(i)?.id
             if (seaOk && id != null) {
                 val idx = SeaPoints.flat.indices.filter { SeaPoints.flat[it].first == id }
-                val worst = idx.maxByOrNull { k -> wh!![k].filter { !it.isNaN() }.maxOrNull() ?: -1.0 }
-                if (worst != null && wh!![worst].any { !it.isNaN() }) {
+                fun peak(k: Int) = wh!![k].filter { !it.isNaN() }.maxOrNull() ?: -1.0
+                // Peor punto de CADA costa de la comunidad; la de mayor ola va en los campos principales, el resto en extraSea.
+                val worstPerCoast = idx.withIndex().groupBy { SeaPoints.coast(id, it.index) }.values
+                    .mapNotNull { g -> g.map { it.value }.maxByOrNull(::peak) }
+                    .filter { wh!![it].any { v -> !v.isNaN() } }
+                    .sortedByDescending(::peak)
+                if (worstPerCoast.isNotEmpty()) {
+                    val w = worstPerCoast.first()
                     out = out.copy(
-                        waveHeight = wh[worst], swellHeight = sh!![worst], swellPeriod = sp!![worst],
-                        seaLat = cells!![worst].first, seaLon = cells[worst].second,
+                        waveHeight = wh!![w], swellHeight = sh!![w], swellPeriod = sp!![w],
+                        seaLat = cells!![w].first, seaLon = cells[w].second,
+                        extraSea = worstPerCoast.drop(1).map { SeaCoast(cells[it].first, cells[it].second, wh[it], sh[it], sp[it]) },
                     )
                 }
             }

@@ -2,6 +2,15 @@ package com.meteoalert.miapp.data
 
 /** Fusión de avisos oficiales y calculados. Los oficiales mandan en severidad. */
 object AlertMerger {
+    /** Un aviso oficial de oleaje y uno de previsión a menos de esta distancia son la misma zona de mar. */
+    const val SAME_SEA_KM = 150.0
+
+    private fun km(la1: Double, lo1: Double, la2: Double, lo2: Double): Double {
+        val dy = (la1 - la2) * 111.0
+        val dx = (lo1 - lo2) * 111.0 * Math.cos(Math.toRadians((la1 + la2) / 2))
+        return Math.hypot(dx, dy)
+    }
+
     /**
      * - Mismo tipo en oficial y previsión: gana el oficial (la previsión se descarta).
      * - Previsión sin aviso oficial del mismo tipo: se conserva como FORECAST (con nota en el resumen), sin ROJO (un punto del modelo
@@ -18,7 +27,12 @@ object AlertMerger {
             if (official == null) return@associateWith f
             val o = official[id].orEmpty()
             val officialTypes = o.map { it.type }.toSet()
-            val extra = f.filter { it.type !in officialTypes }.map {
+            val officialWaves = o.filter { it.type == AlertType.WAVES }
+            // Oleaje: manda la oficial solo si cubre la MISMA zona de mar (<= SAME_SEA_KM); otra costa de la comunidad se conserva.
+            fun coveredBySea(a: WeatherAlert) = officialWaves.any { w ->
+                a.lat == null || w.lat == null || km(a.lat, a.lon!!, w.lat, w.lon!!) <= SAME_SEA_KM
+            }
+            val extra = f.filter { if (it.type == AlertType.WAVES) !coveredBySea(it) else it.type !in officialTypes }.map {
                 // Rojo de previsión solo para UV (variable física); el resto lo da únicamente el aviso oficial.
                 val sev = when {
                     it.severity == Severity.RED && it.type != AlertType.UV -> Severity.ORANGE

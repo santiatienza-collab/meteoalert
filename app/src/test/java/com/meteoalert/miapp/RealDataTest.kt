@@ -58,7 +58,7 @@ class RealDataTest {
         }
         for (id in listOf("MUR", "RIO", "CEU", "CYL")) assertTrue(o.getValue(id).none { it.type == AlertType.FOG })
         // costeros: Galicia tiene naranja oficial el 18-12
-        assertEquals(Severity.ORANGE, o.getValue("GAL").single { it.type == AlertType.WAVES }.severity)
+        assertEquals(Severity.ORANGE, o.getValue("GAL").filter { it.type == AlertType.WAVES }.maxOf { it.severity })
     }
 
     @Test fun merged_real_data_official_wins_and_caps_forecast() {

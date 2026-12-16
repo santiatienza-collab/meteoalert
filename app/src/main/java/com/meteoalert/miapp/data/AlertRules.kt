@@ -158,7 +158,6 @@ object AlertRules {
         out += listOfNotNull(
             heat, snowCold,
             sustainedAlert(d, WIND, d.gusts, { "Viento fuerte" }) { "rachas de %.0f km/h".format(it) },
-            sustainedAlert(d, WAVES, d.waveHeight, { "Oleaje fuerte" }) { "olas de %.1f m".format(it) },
             sustainedAlert(d, DUST, d.dust, { "Calima" }) { "polvo %.0f µg/m³".format(it) },
             sustainedAlert(d, FOG, d.visibility, { if (it < 200) "Niebla densa" else "Niebla" }) {
                 "visibilidad mínima %.0f m".format(it)
@@ -175,13 +174,16 @@ object AlertRules {
         }
         out += listOfNotNull(
             heatwave(d), uv(d), air(d), fire(d), flood(d),
-            sustainedAlert(d, SWELL, swellSeries(d), { "Mar de fondo" }) {
+        )
+        // Oleaje/mar de fondo: ubicación en el punto de MAR que devolvió la API marine (una alerta por costa).
+        fun sea(x: HourlyData, lat: Double?, lon: Double?) = listOfNotNull(
+            sustainedAlert(x, WAVES, x.waveHeight, { "Oleaje fuerte" }) { "olas de %.1f m".format(it) },
+            sustainedAlert(x, SWELL, swellSeries(x), { "Mar de fondo" }) {
                 "olas de fondo de %.1f m y periodo largo (>= %.0f s)".format(it, SWELL_MIN_PERIOD)
             },
-        )
-        // Oleaje/mar de fondo: ubicación en el punto de MAR que devolvió la API marine.
-        val located = out.map {
-            if ((it.type == AlertType.WAVES || it.type == AlertType.SWELL) && d.seaLat != null) it.copy(lat = d.seaLat, lon = d.seaLon) else it
+        ).map { if (lat != null) it.copy(lat = lat, lon = lon) else it }
+        val located = out + sea(d, d.seaLat, d.seaLon) + d.extraSea.flatMap { c ->
+            sea(d.copy(waveHeight = c.waveHeight, swellHeight = c.swellHeight, swellPeriod = c.swellPeriod), c.lat, c.lon)
         }
         return located.sortedByDescending { it.severity.ordinal }
     }
@@ -351,7 +353,7 @@ object AlertRules {
 
     /** EAQI + contaminantes que superan su banda «mala» en la hora pico (PM2,5 >= 25, PM10 >= 50, O3 >= 130 µg/m³). */
     private fun air(d: HourlyData): WeatherAlert? {
-        val a = sustainedAlert(d, AIR, d.aqi, { "Calidad del aire mala" }) { "índice europeo %.0f".format(it) } ?: return null
+        val a = sustainedAlert(d, AIR, d.aqi, { "Calidad del aire mala" }) { "índice europeo %.0f (partículas PM10/PM2,5 y ozono)".format(it) } ?: return null
         val p = d.times.indexOf(a.whenIso).takeIf { it >= 0 } ?: return a
         val parts = listOfNotNull(
             d.pm25.at(p).takeIf { !it.isNaN() && it >= 25.0 }?.let { "PM2,5 %.0f µg/m³".format(it) },

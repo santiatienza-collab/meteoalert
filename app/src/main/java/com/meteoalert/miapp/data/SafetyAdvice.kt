@@ -16,7 +16,7 @@ object SafetyAdvice {
         AlertType.FEELS_LIKE -> listOf("La sensación real es más extrema que el termómetro: adapta tu ropa y actividad.", "Limita el tiempo al aire libre.", "Atiende a mayores y niños.")
         AlertType.HAIL -> listOf("Resguarda el coche bajo cubierto.", "Aléjate de ventanas y claraboyas.", "No te quedes al aire libre.")
         AlertType.UV -> listOf("Usa protector solar, gafas y gorra.", "Evita el sol de 12 a 16 h.", "Protege especialmente a niños.")
-        AlertType.AIR -> listOf("Reduce el ejercicio intenso al aire libre.", "Personas con asma o problemas cardiacos: extrema la precaución.", "Ventila a horas de menos tráfico.")
+        AlertType.AIR -> listOf("Calidad del aire baja por partículas en suspensión (PM10, PM2,5) u ozono: reduce el ejercicio intenso al aire libre.", "Personas con asma o problemas cardiacos: extrema la precaución.", "Ventila a horas de menos tráfico.")
         AlertType.FIRE -> listOf("No hagas fuego ni uses maquinaria en el monte.", "No tires colillas ni cristales.", "Ante un incendio, llama al 112 y sigue las indicaciones.")
         AlertType.FLOOD -> listOf("Evita ríos, ramblas y zonas inundables.", "Nunca cruces una vía inundada.", "Ante una crecida, sube a zonas altas y llama al 112.")
         AlertType.SWELL -> listOf("Olas grandes pueden llegar sin viento local: evita rocas y espigones.", "No pesques ni practiques deportes náuticos.", "Vigila a los niños en la orilla.")

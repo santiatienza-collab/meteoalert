@@ -80,6 +80,8 @@ data class OfficialWarning(
     val communities: Set<String>,
     val zones: List<String>,
     val description: String,
+    /** Pares (EMMA_ID, areaDesc) de las zonas reconocidas; permite avisar por zona costera. */
+    val areas: List<Pair<String, String>> = emptyList(),
 )
 
 object MeteoAlarmParser {
@@ -131,19 +133,21 @@ object MeteoAlarmParser {
             val onset = parseTime(info.optString("onset")) ?: parseTime(info.optString("effective")) ?: continue
             val comms = HashSet<String>()
             val zones = mutableListOf<String>()
+            val areaPairs = mutableListOf<Pair<String, String>>()
             info.optJSONArray("area")?.let { areas ->
                 for (k in 0 until areas.length()) {
                     val ar = areas.optJSONObject(k) ?: continue
                     val gc = ar.optJSONArray("geocode")
                     var matched = false
                     if (gc != null) for (g in 0 until gc.length()) {
-                        MeteoAlarm.communityOf(gc.optJSONObject(g)?.optString("value").orEmpty())?.let { comms += it; matched = true }
+                        val code = gc.optJSONObject(g)?.optString("value").orEmpty()
+                        MeteoAlarm.communityOf(code)?.let { comms += it; matched = true; areaPairs += code to ar.optString("areaDesc") }
                     }
                     if (matched) zones += ar.optString("areaDesc")
                 }
             }
             if (comms.isEmpty()) continue
-            out += OfficialWarning(id, type, sev, onset, expires, comms, zones, info.optString("description"))
+            out += OfficialWarning(id, type, sev, onset, expires, comms, zones, info.optString("description"), areaPairs)
         }
         return out
     }
@@ -169,11 +173,29 @@ class MeteoAlarmFeed(
 
     private fun toAlerts(c: Community, ws: List<OfficialWarning>): List<WeatherAlert> {
         val tz = zoneId(c)
-        return ws.groupBy { it.type }.map { (type, list) ->
+        val waves = ws.filter { it.type == AlertType.WAVES }
+        // Oleaje/costero: UNA alerta por zona costera oficial, colocada en su punto de MAR (el feed no trae geometría).
+        val perZone = waves.flatMap { w -> w.areas.filter { MeteoAlarm.communityOf(it.first) == c.id }.map { it to w } }
+            .groupBy({ it.first.first }, { it.first.second to it.second })
+            .map { (code, entries) ->
+                val list = entries.map { it.second }
+                val top = list.maxOf { it.severity.ordinal }
+                val sz = SeaZones.byEmma(code)
+                val name = sz?.name ?: entries.first().first.removePrefix("Costa - ")
+                val pt = sz?.point ?: SeaZones.fallback(c.id)
+                make(c, tz, AlertType.WAVES, list.filter { it.severity.ordinal == top }, listOf(name), pt)
+            }
+        val noArea = waves.filter { w -> w.areas.none { MeteoAlarm.communityOf(it.first) == c.id } }
+        return (ws.filter { it.type != AlertType.WAVES } + noArea).groupBy { it.type }.map { (type, list) ->
             val top = list.maxOf { it.severity.ordinal }
             val sel = list.filter { it.severity.ordinal == top }
-            val sev = Severity.values()[top]
-            val zones = sel.flatMap { it.zones }.distinct().sorted()
+            make(c, tz, type, sel, sel.flatMap { it.zones }.distinct().sorted(), if (type == AlertType.WAVES) SeaZones.fallback(c.id) else null)
+        }.plus(perZone).sortedByDescending { it.severity.ordinal }
+    }
+
+    private fun make(c: Community, tz: String, type: AlertType, sel: List<OfficialWarning>, zones: List<String>, pt: Pair<Double, Double>?): WeatherAlert {
+        run {
+            val sev = sel.first().severity
             val start = local(sel.minOf { it.onsetMs }, tz)
             val end = local(sel.maxOf { it.expiresMs }, tz)
             val color = when (sev) { Severity.YELLOW -> "amarillo"; Severity.ORANGE -> "naranja"; Severity.RED -> "rojo" }
@@ -189,7 +211,7 @@ class MeteoAlarmFeed(
             val road = if (type == AlertType.SNOW_COLD) {
                 AlertText.roadNote(start, end, snow = true, ice = true).replace("Es una estimación de la zona con modelo meteorológico, no el estado real de cada vía. ", "Aviso oficial de zona, no el estado de cada vía. ")
             } else null
-            WeatherAlert(type, sev, detail, start, start, end, AlertSource.OFFICIAL, summary, zones, road)
-        }.sortedByDescending { it.severity.ordinal }
+            return WeatherAlert(type, sev, detail, start, start, end, AlertSource.OFFICIAL, summary, zones, road, pt?.first, pt?.second)
+        }
     }
 }

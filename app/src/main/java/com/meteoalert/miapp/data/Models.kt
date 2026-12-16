@@ -24,7 +24,7 @@ enum class AlertType(val label: String, val emoji: String) {
     /** M: índice UV alto/muy alto/extremo. */
     UV("UV alto", "🕶️"),
     /** M: calidad del aire mala (EAQI europeo). */
-    AIR("Aire malo", "😷"),
+    AIR("Calidad del aire", "😷"),
     /** M estimado + O: incendios forestales. El aviso oficial siempre manda. */
     FIRE("Incendios", "🔥"),
     /** M estimado (lluvia acumulada 24-48 h) + O: inundación. */
@@ -98,4 +98,12 @@ data class HourlyData(
     /** Punto de mar (celda de la API marine) donde se mide el oleaje. */
     val seaLat: Double? = null,
     val seaLon: Double? = null,
+    /** Otras costas de la misma comunidad (p. ej. Andalucía Mediterráneo si la principal es Atlántico), cada una con su punto. */
+    val extraSea: List<SeaCoast> = emptyList(),
+)
+
+/** Serie de mar de una costa adicional de la comunidad. */
+data class SeaCoast(
+    val lat: Double, val lon: Double,
+    val waveHeight: List<Double>, val swellHeight: List<Double>, val swellPeriod: List<Double>,
 )
