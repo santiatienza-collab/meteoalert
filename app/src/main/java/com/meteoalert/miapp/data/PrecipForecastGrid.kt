@@ -13,8 +13,8 @@ data class PrecipForecast(val baseTimeMs: Long, val stepDeg: Double, val cells: 
 
 /** Rejilla regular: península + Baleares (paso 0,75°) y Canarias aparte (paso 0,5°). Open-Meteo ajusta cada punto a su celda. */
 object PrecipGrid {
-    const val STEP = 0.75
-    const val CANARY_STEP = 0.5
+    const val STEP = 0.5
+    const val CANARY_STEP = 1.0
     const val CHUNK = 150 // límite verificado con curl: 400 ubicaciones por GET responden 200; se trocea por prudencia
     const val HOURS = 3
 
@@ -68,7 +68,7 @@ class PrecipForecastFeed(
     private val http: HttpGetter = OkHttpGetter(callTimeoutSeconds = 20),
     private val clock: () -> Long = System::currentTimeMillis,
     private val sleep: (Long) -> Unit = { Thread.sleep(it) },
-    private val ttlMs: Long = 15 * 60_000L,
+    private val ttlMs: Long = 30 * 60_000L,
     private val urls: List<String> = PrecipGrid.urls(),
 ) {
     private var cached: PrecipForecast? = null

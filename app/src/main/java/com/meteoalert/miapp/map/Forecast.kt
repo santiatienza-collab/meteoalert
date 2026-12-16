@@ -80,7 +80,7 @@ internal object Merc {
 class ForecastRaster(val width: Int, val height: Int, val pixels: IntArray, val north: Double, val south: Double, val west: Double, val east: Double) {
     companion object {
         /** [pxPerStep] píxeles por celda (interpolación bilineal => sin aspecto de cuadrícula). null si no hay datos para esa hora. */
-        fun render(grid: ForecastGrid, hour: Int, pxPerStep: Int = 8): ForecastRaster? {
+        fun render(grid: ForecastGrid, hour: Int, pxPerStep: Int = 14): ForecastRaster? {
             if (grid.cells.isEmpty() || hour < 1 || hour > grid.hours) return null
             val f = ForecastField(grid, hour)
             val s = grid.stepDeg

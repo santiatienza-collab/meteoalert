@@ -18,8 +18,8 @@ class PrecipForecastTest {
     private val urls = listOf("u0", "u1")
 
     @Test fun gridSizeIsReasonableAndChunked() {
-        assertEquals(264, PrecipGrid.points.size)
-        assertEquals(2, PrecipGrid.urls().size)
+        assertEquals(511, PrecipGrid.points.size)
+        assertEquals(4, PrecipGrid.urls().size)
         assertTrue(PrecipGrid.urls().all { it.contains("forecast_hours=5") })
         assertTrue(PrecipGrid.points.any { it.first < 30 }) // Canarias
     }
@@ -51,7 +51,7 @@ class PrecipForecastTest {
         val f = feed.fetch()!!
         assertEquals(264, f.cells.size); assertEquals(1797451200_000L, f.baseTimeMs); assertEquals(2, calls)
         feed.fetch(); assertEquals(2, calls)
-        t += 16 * 60_000L; feed.fetch(); assertEquals(4, calls)
+        t += 31 * 60_000L; feed.fetch(); assertEquals(4, calls)
         feed.fetch(force = true); assertEquals(6, calls)
     }
 
