@@ -119,12 +119,22 @@ internal object GlyphPainter {
                     seg(cos(a).toFloat() * 0.68f, sin(a).toFloat() * 0.68f, cos(a).toFloat() * 0.98f, sin(a).toFloat() * 0.98f)
                 }
             }
-            "DUST" -> {
-                dot(-0.55f, -0.5f, 0.17f); dot(0.1f, -0.65f, 0.12f); dot(0.6f, -0.2f, 0.18f); dot(-0.15f, -0.05f, 0.2f)
-                dot(-0.7f, 0.4f, 0.12f); dot(0.15f, 0.55f, 0.16f); dot(0.7f, 0.7f, 0.11f)
+            "DUST" -> { // sol velado (medio sol) sobre partículas en suspensión
+                rf.set(x(-0.45f), y(-0.45f), x(0.45f), y(0.45f))
+                c.drawArc(rf, 180f, 180f, false, line)
+                rf.setEmpty()
+                seg(-0.95f, 0f, 0.95f, 0f)
+                seg(0f, -0.65f, 0f, -0.95f); seg(-0.46f, -0.46f, -0.68f, -0.68f); seg(0.46f, -0.46f, 0.68f, -0.68f)
+                dot(-0.6f, 0.4f, 0.14f); dot(0.0f, 0.5f, 0.16f); dot(0.58f, 0.36f, 0.13f); dot(-0.28f, 0.88f, 0.11f); dot(0.4f, 0.85f, 0.12f)
             }
             "UV" -> { txt.textSize = r * 1.35f; c.drawText("UV", cx, cy + r * 0.48f, txt) }
-            "AIR" -> { txt.textSize = r * 1.3f; c.drawText("PM", cx, cy + r * 0.45f, txt) }
+            "AIR" -> { // mascarilla con pliegues y partículas encima
+                rf.set(x(-0.6f), y(-0.1f), x(0.6f), y(0.75f))
+                c.drawRoundRect(rf, 0.3f * r, 0.3f * r, line)
+                seg(-0.6f, 0.15f, -0.95f, -0.05f); seg(0.6f, 0.15f, 0.95f, -0.05f)
+                seg(-0.3f, 0.22f, 0.3f, 0.22f); seg(-0.3f, 0.45f, 0.3f, 0.45f)
+                dot(-0.55f, -0.55f, 0.15f); dot(0f, -0.82f, 0.13f); dot(0.55f, -0.5f, 0.16f)
+            }
             "FIRE" -> { // llama
                 p.rewind(); p.moveTo(x(0.05f), y(-1.0f))
                 p.cubicTo(x(0.15f), y(-0.55f), x(0.85f), y(-0.25f), x(0.7f), y(0.35f))

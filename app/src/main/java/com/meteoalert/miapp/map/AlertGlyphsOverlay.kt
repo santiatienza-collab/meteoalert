@@ -24,6 +24,8 @@ internal class AlertGlyphsOverlay : Overlay(), PointAvoider {
     var groups: List<AlertGroup> = emptyList()
     var anchors: Map<String, Pair<Double, Double>> = emptyMap()
     var selectedId: String? = null
+    /** Avisos marinos ya resueltos (con lat/lon en el mar): siempre sueltos, nunca en la píldora de la comunidad. */
+    var marine: List<MapAlert> = emptyList()
     /** Alto (px) tapado arriba por controles: las píldoras no se colocan bajo ellos. */
     var topSafePx: Float = 0f
     /** Alto (px) tapado abajo (radar + navegación). */
@@ -57,13 +59,16 @@ internal class AlertGlyphsOverlay : Overlay(), PointAvoider {
     override fun draw(c: Canvas, map: MapView, shadow: Boolean) {
         if (shadow) return
         hits.clear(); taken.clear(); avoidN = 0
-        if (groups.isEmpty()) return
+        if (groups.isEmpty() && marine.isEmpty()) return
         val dens = map.resources.displayMetrics.density
         val proj = map.projection
         val bb = map.boundingBox.increaseByScale(1.3f)
         val loose = map.zoomLevelDouble >= SPLIT_ZOOM
         stroke.strokeWidth = 1.5f * dens
         val chip = 30f * dens
+
+        val sea = clusterMarine(map, proj, dens, chip, bb)
+        for (m in sea) taken += RectF(m.cx - chip * 0.6f, m.cy - chip * 0.6f, m.cx + chip * 0.6f, m.cy + chip * 0.6f)
 
         // Se dibujan de menos a más grave para que lo grave quede encima; el declutter se decide por prioridad (orden de groups).
         val order = groups.asReversed()
@@ -102,6 +107,44 @@ internal class AlertGlyphsOverlay : Overlay(), PointAvoider {
         for ((g, isLoose, pos) in decided.asReversed()) {
             if (isLoose) drawLoose(c, g, pos!!.first, pos.second, chip, dens, proj) else pos?.let { drawPill(c, g, it.first, it.second, dens) }
         }
+        for (m in sea.asReversed()) drawSea(c, m, chip, dens)
+    }
+
+    private class SeaCluster(val top: MapAlert, var cx: Float, var cy: Float) { var n = 1 }
+
+    /** Posiciones en pantalla de los marinos; los que quedan muy juntos se agrupan entre sí («+N»), nunca con los de tierra. */
+    private fun clusterMarine(map: MapView, proj: org.osmdroid.views.Projection, dens: Float, chip: Float, bb: org.osmdroid.util.BoundingBox): List<SeaCluster> {
+        val out = ArrayList<SeaCluster>()
+        for (m in marine) {
+            val la = m.lat ?: continue; val lo = m.lon ?: continue
+            if (la > bb.latNorth || la < bb.latSouth || lo > bb.lonEast || lo < bb.lonWest) continue
+            gp.setCoords(la, lo); proj.toPixels(gp, pt)
+            val x = pt.x.toFloat(); val y = pt.y.toFloat()
+            val near = out.firstOrNull { Math.hypot((it.cx - x).toDouble(), (it.cy - y).toDouble()) < chip * 0.95f }
+            if (near != null) near.n++ else out += SeaCluster(m, x, y)
+        }
+        return out
+    }
+
+    private fun drawSea(c: Canvas, m: SeaCluster, chip: Float, dens: Float) {
+        val a = m.top
+        val r = chip / 2
+        // Ondas concéntricas: marcan el punto exacto en el agua.
+        fill.color = severityColor(a.severity); val old = fill.alpha
+        fill.alpha = 55; c.drawCircle(m.cx, m.cy, r * 1.9f, fill)
+        fill.alpha = 90; c.drawCircle(m.cx, m.cy, r * 1.45f, fill)
+        fill.alpha = old.coerceAtLeast(255)
+        fill.color = severityColor(a.severity)
+        c.drawCircle(m.cx, m.cy, r, fill); c.drawCircle(m.cx, m.cy, r, stroke)
+        AlertIcons.draw(c, a.typeKey, m.cx, m.cy, chip * 0.66f, fg(a.severity))
+        if (m.n > 1) {
+            val br = 8f * dens; val bx = m.cx + r * 0.85f; val by = m.cy - r * 0.85f
+            fill.color = 0xFF1B2733.toInt(); c.drawCircle(bx, by, br, fill); c.drawCircle(bx, by, br, stroke)
+            text.color = 0xFFFFFFFF.toInt(); text.textSize = 9f * dens
+            c.drawText("+${m.n - 1}", bx, by + 3.2f * dens, text)
+        }
+        hits += Hit(a.communityId, RectF(m.cx - r, m.cy - r, m.cx + r, m.cy + r).also { it.inset(-4f * dens, -4f * dens) })
+        addAvoid(m.cx, m.cy)
     }
 
     private fun drawPill(c: Canvas, g: AlertGroup, cx: Float, cy: Float, dens: Float) {

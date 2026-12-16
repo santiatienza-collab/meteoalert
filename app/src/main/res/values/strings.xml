@@ -60,6 +60,8 @@
     <string name="radar_unavailable">Radar no disponible</string>
     <string name="radar_loading">Cargando radar…</string>
     <string name="radar_zoom_out">Aleja el mapa</string>
+    <string name="radar_forecast">Previsión</string>
+    <string name="radar_now">Ahora</string>
     <string name="radar_opacity_desc">Opacidad del radar</string>
     <string name="radar_opacity">Opacidad %1$d%%</string>
     <string name="picker_all">Toda España</string>
