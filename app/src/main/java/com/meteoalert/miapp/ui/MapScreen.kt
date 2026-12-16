@@ -50,6 +50,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +65,7 @@ import com.meteoalert.miapp.R
 import com.meteoalert.miapp.data.Communities
 import com.meteoalert.miapp.map.CameraRequest
 import com.meteoalert.miapp.map.CommunityAlert
+import com.meteoalert.miapp.map.CommunityPicker
 import com.meteoalert.miapp.map.MapRegion
 import com.meteoalert.miapp.map.TempMarker
 import com.meteoalert.miapp.map.WeatherMap
@@ -89,6 +92,9 @@ fun MapScreen(
     var camera by remember { mutableStateOf<CameraRequest?>(null) }
     var cameraToken by remember { mutableIntStateOf(0) }
     var barHeight by remember { mutableStateOf(0.dp) }
+    var controlsHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
+    val severity = remember(snap) { snap?.maxSeverity().orEmpty() }
     val topPad = topInset + 8.dp
 
     Box(modifier.fillMaxSize()) {
@@ -97,11 +103,14 @@ fun MapScreen(
             temps = temps, alerts = markers,
             showTemps = state.showTemps, showAlerts = state.showAlerts, showRadar = state.showRadar && active,
             onAlertClick = { onSelect(it.id) },
+            selectedCommunityId = state.mapSelectedId, severityByCommunity = severity, onCommunitySelected = onSelect,
+            topControlsHeight = controlsHeight, extraBottomInset = if (state.mapSelectedId != null) 150.dp else 0.dp,
             topInset = topPad, bottomInset = bottomInset, cameraRequest = camera, onBarHeight = { barHeight = it },
         )
         // Controles superiores: marca discreta, capas y regiones.
         Column(
-            Modifier.align(Alignment.TopStart).padding(start = Dimens.screenH, end = Dimens.screenH, top = topPad).fillMaxWidth(),
+            Modifier.align(Alignment.TopStart).padding(start = Dimens.screenH, end = Dimens.screenH, top = topPad).fillMaxWidth()
+                .onSizeChanged { controlsHeight = with(density) { it.height.toDp() } + topPad + 8.dp },
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.height(48.dp), contentAlignment = Alignment.CenterStart) { Glass(Modifier.heightIn(min = 32.dp)) {
@@ -123,6 +132,7 @@ fun MapScreen(
                     LayerChip(stringResource(R.string.layer_alerts), Icons.Filled.Warning, state.showAlerts, onAlerts)
                 }
             }
+            CommunityPicker(state.mapSelectedId, severity, onSelect, Modifier.fillMaxWidth())
             Glass(Modifier.fillMaxWidth()) {
                 Row(
                     Modifier.fillMaxWidth().padding(4.dp),

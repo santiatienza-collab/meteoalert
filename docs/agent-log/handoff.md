@@ -9,3 +9,8 @@
 - AlertsSnapshot: `officialAvailable`, `ageMs(now)` ("actualizado hace X"). AlertsResult.Error.cached ahora también viene de disco.
 - Caché en disco: MainViewModel crea `AlertsRepository()` sin store. Para activarla (UI): `AlertsRepository(store = FileAlertsStore(File(context.cacheDir, "alerts.json")))` y pintar `repo.lastKnown()` al arrancar.
 - Sugerencia UI: distinguir OFFICIAL (insignia "AEMET") de FORECAST ("previsión"); la severidad de mapa ya sale de maxSeverity() sin cambios.
+
+## maps3 -> ui
+- Anadir en Info la atribucion de limites (ver mapas.md). CommunityPicker ya esta en MapScreen (fila propia); redisenar su ubicacion si se desea (API: CommunityPicker(selectedId, severityByCommunity, onSelected, modifier)).
+- WeatherMap(selectedCommunityId, onCommunitySelected, topControlsHeight, extraBottomInset) cableados; navegacion mapa<->aviso via onSelect/onOpenDetails existentes.
+- Nota: el coordinador envio a maps3 una peticion dirigida a feeds3 (fusion Nieve+Frio, lat/lon de alertas, puntos marinos). No aplicada: data/** fuera de ambito de maps.

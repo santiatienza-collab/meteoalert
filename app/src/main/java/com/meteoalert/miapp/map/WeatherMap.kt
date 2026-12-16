@@ -47,11 +47,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import com.meteoalert.miapp.data.Severity
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -96,11 +100,13 @@ private val CARTO_DARK by lazy { EsriGray("World_Dark_Gray_Base") }
 /** España peninsular + Baleares + Canarias, y límite de desplazamiento. */
 /** Canarias queda accesible desplazando el mapa (dentro de SCROLL_LIMIT). */
 private val SPAIN_VIEW = BoundingBox(44.0, 4.8, 35.6, -9.8)
-private val SCROLL_LIMIT = BoundingBox(48.0, 10.0, 25.0, -21.0)
+private val SCROLL_LIMIT = BoundingBox(58.0, 12.0, 22.0, -24.0)
 private const val MIN_ZOOM = 4.0
 private const val MAX_ZOOM = 13.0
 /** Por encima de este zoom el radar (tiles nativos hasta z7) se ve demasiado borroso: se oculta. */
 private const val RADAR_MAX_VISIBLE_ZOOM = 9.5
+/** Zoom máximo al encuadrar una comunidad (Ceuta/Melilla son diminutas). */
+private const val COMMUNITY_MAX_ZOOM = 9.0
 
 /**
  * Dibuja marcadores circulares con etiqueta en un único overlay (un solo draw, sin asignaciones por dot).
@@ -232,6 +238,20 @@ fun WeatherMap(
     /** Espacio reservado abajo (barra de navegación flotante): la barra de radar se coloca encima. */
     bottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     cameraRequest: CameraRequest? = null,
+    /** Capa de comunidades (relleno por severidad + contorno). Tocar dentro de una comunidad la selecciona. */
+    showCommunities: Boolean = true,
+    /** Comunidad seleccionada (control externo); null = vista general. Cambiarla encuadra la cámara con animación. */
+    selectedCommunityId: String? = null,
+    /** Severidad máxima por comunidad (null/ausente = sin aviso). Si está vacío se deduce de [alerts]. */
+    severityByCommunity: Map<String, Severity?> = emptyMap(),
+    /** Toque dentro de una comunidad (id) o fuera de todas (null). El llamador decide si actualiza [selectedCommunityId]. */
+    onCommunitySelected: (String?) -> Unit = {},
+    /** Geometrías ya cargadas; null = el mapa las carga una vez en segundo plano desde assets/ccaa.geojson. */
+    communityShapes: List<CommunityShape>? = null,
+    /** Alto (dp desde el borde superior del mapa) ocupado por controles: el encuadre deja libre la vista bajo ellos. */
+    topControlsHeight: androidx.compose.ui.unit.Dp = 0.dp,
+    /** Alto (dp) extra tapado abajo (p. ej. hoja de comunidad) al encuadrar una comunidad. */
+    extraBottomInset: androidx.compose.ui.unit.Dp = 0.dp,
     /** Alto total (dp) que ocupa la barra de radar, para que otros elementos se apilen encima. */
     onBarHeight: (androidx.compose.ui.unit.Dp) -> Unit = {},
 ) {
@@ -250,25 +270,82 @@ fun WeatherMap(
             zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
             controller.setZoom(5.0)
             controller.setCenter(GeoPoint(36.0, -6.0))
-            addOnFirstLayoutListener { _, _, _, _, _ -> zoomToBoundingBox(SPAIN_VIEW, false) }
             addMapListener(object : MapListener {
                 override fun onScroll(event: ScrollEvent?) = false
                 override fun onZoom(event: ZoomEvent?): Boolean { zoom = zoomLevelDouble; return false }
             })
         }
     }
+    val communitiesOverlay = remember { CommunitiesOverlay() }
     val alertOverlay = remember { DotsOverlay() }
     val tempOverlay = remember { DotsOverlay(minSepDp = 34f).also { it.avoid = alertOverlay } }
     val meOverlay = remember { DotsOverlay() }
 
     DisposableEffect(map) {
         // Alertas antes que temperaturas: las temperaturas evitan los puntos de alerta ya pintados.
-        map.overlays.add(alertOverlay); map.overlays.add(tempOverlay); map.overlays.add(meOverlay)
+        map.overlays.add(communitiesOverlay); map.overlays.add(alertOverlay); map.overlays.add(tempOverlay); map.overlays.add(meOverlay)
         map.onResume()
         onDispose { map.onPause(); map.onDetach() }
     }
 
     LaunchedEffect(dark) { map.setTileSource(if (dark) CARTO_DARK else CARTO_LIGHT) }
+
+    // Comunidades: carga única en segundo plano (caché de proceso), sin tocar el hilo principal.
+    var shapes by remember { mutableStateOf(communityShapes ?: CommunityShapesLoader.cached()) }
+    LaunchedEffect(communityShapes) {
+        shapes = communityShapes ?: CommunityShapesLoader.cached()
+            ?: withContext(Dispatchers.IO) { CommunityShapesLoader.load(ctx) }
+    }
+    val sevMap = remember(severityByCommunity, alerts) {
+        if (severityByCommunity.isNotEmpty()) severityByCommunity else alerts.associate { it.id to it.severity }
+    }
+    val onCommunitySelectedNow by rememberUpdatedState(onCommunitySelected)
+    var userTouched by remember { mutableStateOf(false) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val topControlsPx = with(density) { topControlsHeight.toPx() }
+    var barPx by remember { mutableStateOf(0f) }
+    val topNow by rememberUpdatedState(topControlsPx)
+    val bottomNow by rememberUpdatedState(barPx + with(density) { bottomInset.toPx() })
+    val extraNow by rememberUpdatedState(with(density) { extraBottomInset.toPx() })
+
+    /** Encuadra [b] dejando libre lo tapado por controles; [extra] suma píxeles tapados abajo. */
+    fun frame(b: GeoBounds, animate: Boolean, extra: Float, maxZoom: Double) {
+        if (map.width == 0 || map.height == 0) return
+        val fit = CameraMath.fit(
+            b, map.width, map.height, topNow, bottomNow + extra, 16f * density.density,
+            org.osmdroid.util.TileSystem.getTileSize().toDouble(), MIN_ZOOM, maxZoom,
+        )
+        val p = GeoPoint(fit.lat, fit.lon)
+        if (animate) map.controller.animateTo(p, fit.zoom, 700L) else { map.controller.setZoom(fit.zoom); map.controller.setCenter(p) }
+    }
+    val spainBounds = remember { GeoBounds(SPAIN_VIEW.latNorth, SPAIN_VIEW.lonEast, SPAIN_VIEW.latSouth, SPAIN_VIEW.lonWest) }
+
+    // Encuadre inicial (sin animación) hasta que el usuario toque el mapa; se repite si cambia la altura de los controles.
+    LaunchedEffect(topControlsPx, barPx, map.width, map.height) {
+        if (!userTouched && map.width > 0) frame(spainBounds, false, 0f, MAX_ZOOM)
+    }
+
+    communitiesOverlay.shapes = if (showCommunities) shapes.orEmpty() else emptyList()
+    communitiesOverlay.severity = sevMap
+    communitiesOverlay.selectedId = selectedCommunityId
+    communitiesOverlay.dark = dark
+    communitiesOverlay.onTap = { id -> onCommunitySelectedNow(id) }
+    communitiesOverlay.onUserTouch = { userTouched = true }
+    LaunchedEffect(shapes, sevMap, selectedCommunityId, showCommunities, dark) { map.invalidate() }
+
+    // Cámara: seguir la selección (externa o por toque). Al deseleccionar vuelve a la vista general.
+    var lastSelected by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(selectedCommunityId, shapes) {
+        val id = selectedCommunityId
+        val sh = id?.let { i -> shapes?.firstOrNull { it.id == i } }
+        if (id != null && sh != null) {
+            userTouched = true
+            frame(sh.bounds, true, extraNow, COMMUNITY_MAX_ZOOM)
+        } else if (id == null && lastSelected != null) {
+            frame(spainBounds, true, 0f, MAX_ZOOM)
+        }
+        lastSelected = id
+    }
 
     // Capas de puntos: se recalculan solo cuando cambian los datos.
     LaunchedEffect(temps, showTemps) {
@@ -360,11 +437,12 @@ fun WeatherMap(
         // Controles "glass": superficie redondeada semitransparente con el color del tema.
         val glass = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
         var opacityOpen by remember { mutableStateOf(false) }
-        val barH = if (showRadar) (if (opacityOpen) 84.dp else 44.dp) else 0.dp
-        LaunchedEffect(barH) { onBarHeight(if (showRadar) barH + 16.dp else 0.dp) }
+        val barH = if (showRadar) (if (opacityOpen) 88.dp else 48.dp) else 0.dp
+        LaunchedEffect(barH) { onBarHeight(if (showRadar) barH + 16.dp else 0.dp); barPx = if (showRadar) (barH + 16.dp).value * density.density else 0f }
         LaunchedEffect(cameraRequest) {
             cameraRequest?.let { r ->
-                map.zoomToBoundingBox(BoundingBox(r.region.north, r.region.east, r.region.south, r.region.west), true, 24)
+                userTouched = true
+                frame(GeoBounds(r.region.north, r.region.east, r.region.south, r.region.west), true, 0f, MAX_ZOOM)
             }
         }
         Surface(
@@ -395,7 +473,7 @@ fun WeatherMap(
             ) {
                 val f = frames
                 if (f == null) {
-                    Box(Modifier.height(44.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.height(48.dp), contentAlignment = Alignment.CenterStart) {
                         Text(if (failed) "Radar no disponible" else "Cargando radar…", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
                     }
                 } else {
@@ -404,9 +482,9 @@ fun WeatherMap(
                     val thin = remember { MutableInteractionSource() }
                     val col = MaterialTheme.colorScheme.primary
                     Column {
-                        Row(Modifier.height(44.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.height(48.dp).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(
-                                Modifier.size(36.dp).clip(CircleShape).clickable { playing = !playing },
+                                Modifier.size(48.dp).clip(CircleShape).clickable { playing = !playing },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Canvas(Modifier.size(16.dp)) {
@@ -434,14 +512,14 @@ fun WeatherMap(
                                 thumb = { SliderDefaults.Thumb(thin, thumbSize = DpSize(14.dp, 14.dp)) },
                                 track = { st -> SliderDefaults.Track(st, Modifier.height(4.dp), thumbTrackGapSize = 0.dp, trackInsideCornerSize = 0.dp, drawStopIndicator = null) },
                             )
-                            Text(
-                                if (opacityOpen) "▾" else "◐", fontSize = 16.sp,
-                                modifier = Modifier.padding(start = 4.dp).clip(CircleShape)
-                                    .clickable { opacityOpen = !opacityOpen }.padding(8.dp),
-                            )
+                            Box(
+                                Modifier.size(48.dp).clip(CircleShape).clickable { opacityOpen = !opacityOpen }
+                                    .semantics { contentDescription = "Opacidad del radar" },
+                                contentAlignment = Alignment.Center,
+                            ) { Text(if (opacityOpen) "▾" else "◐", fontSize = 18.sp) }
                         }
                         if (opacityOpen) {
-                            Row(Modifier.height(36.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.height(40.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("Opacidad ${(opacity * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
                                 Slider(
                                     value = opacity, onValueChange = { opacity = it }, valueRange = 0.2f..1f,

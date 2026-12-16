@@ -13,3 +13,15 @@
 - Radar: se oculta con zoom > 9.5 y la barra muestra "Acerca menos". NO verificado en el móvil (no pude hacer zoom con adb).
 - WorkManager: notifications/AlertCheckWorker (45 min, con red), lee ui_prefs/community, usa AlertsRepository + AlertNotifier (dedup compartida con la UI). Programado en MainActivity.onCreate (1 línea, fuera de ámbito, avisar al ui-agent). No verificado que dispare en el móvil.
 - Pendiente: fundido del radar entre frames; Canarias en inset; la tarjeta de comunidad seleccionada (ui) tapa ~40% del mapa y el botón de ubicación -> ui-agent; textos del chip "Temp."; pedir POST_NOTIFICATIONS ya lo hace la UI.
+
+## Iteracion 3 (maps3): comunidades en el mapa
+- Datos: es-atlas 0.6.0 (martgnz, MIT) = CNIG/IGN "Equipamiento Geografico de Referencia Nacional", datos CC BY 4.0 (https://www.ign.es/resources/licencia/Condiciones_licenciaUso_IGN.pdf). Convertido con un script node (TopoJSON->GeoJSON, ids INE->Communities.id, sin Gibraltar) a app/src/main/assets/ccaa.geojson (112 KB, 19 features, 4 decimales; Canarias/Baleares multipoligono en su sitio real).
+- ATRIBUCION para Info (ui): "Limites autonomicos: (c) Instituto Geografico Nacional (CNIG), CC BY 4.0, via es-atlas (MIT)".
+- Nuevo: map/CommunityShapes.kt (parseo, bbox, punto-en-poligono, CameraMath.fit, loader con cache de proceso), map/CommunitiesOverlay.kt (un solo overlay, un Path reutilizado, descarte por bbox visible), map/CommunityPicker.kt (pildora + hoja con buscador sin acentos, punto de severidad + texto).
+- WeatherMap: nuevos params con defecto: showCommunities, selectedCommunityId, severityByCommunity, onCommunitySelected(id?), communityShapes, topControlsHeight, extraBottomInset. Toque en comunidad (o en el mar -> null) llama onCommunitySelected; camara anima al encuadre de la seleccionada y vuelve a Espana al deseleccionar.
+- Encuadre inicial/regiones descuentan los controles (CameraMath.fit): ya no hay pines bajo los chips. SCROLL_LIMIT ampliado (el limite norte antiguo recortaba el encuadre).
+- Radar: play y opacidad con zona tactil 48 dp.
+- MapScreen (minimo): CommunityPicker bajo los chips de capas, selectedCommunityId=state.mapSelectedId, mide altura de controles.
+- Medido en movil: gfxinfo tras 8 swipes con capa de poligonos: 151 frames, 4.6% janky, p90 18 ms, p95 20 ms (sin tocar el overlay hace falta nada mas).
+- Tests: CommunityShapesTest (ids == Communities, <400 KB, punto en poligono, bbox, fit, busqueda).
+- Pendiente: Ceuta/Melilla son poligonos diminutos (tocar con precision, tienen pin); interaccion con la hoja de comunidad (extraBottomInset fijo 150 dp); textos del picker a strings.xml (ui); relleno bajo el radar no probado en oscuro.
