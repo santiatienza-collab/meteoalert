@@ -50,6 +50,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,8 +63,14 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.meteoalert.miapp.R
 import com.meteoalert.miapp.data.Communities
-import com.meteoalert.miapp.map.CameraRequest
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.unit.sp
+import com.meteoalert.miapp.map.AlertGrouping
+import com.meteoalert.miapp.map.DebugAlerts
+import com.meteoalert.miapp.map.MapAlert
+import com.meteoalert.miapp.map.MapLayersButton
 import com.meteoalert.miapp.map.CommunityAlert
+import com.meteoalert.miapp.map.CommunityPicker
 import com.meteoalert.miapp.map.MapRegion
 import com.meteoalert.miapp.map.TempMarker
 import com.meteoalert.miapp.map.WeatherMap
@@ -80,15 +88,27 @@ fun MapScreen(
     topInset: Dp = 0.dp, bottomInset: Dp = 0.dp,
 ) {
     val snap = (state.data as? DataState.Success)?.snapshot
-    val markers = remember(snap) {
-        Communities.all.mapNotNull { c ->
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var demo by remember { mutableStateOf(false) }
+    val realAlerts = remember(snap) {
+        snap?.byCommunity.orEmpty().flatMap { (id, l) -> l.map { MapAlert(id, it.type.name, it.severity) } }
+    }
+    val mapAlerts = if (demo) DebugAlerts.samples else realAlerts
+    val markers = remember(snap, demo) {
+        if (demo) emptyList() else Communities.all.mapNotNull { c ->
             snap?.maxSeverity()?.get(c.id)?.let { CommunityAlert(c.id, c.name, c.lat, c.lon, it) }
         }
     }
+    var hiddenTypes by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val counts = remember(mapAlerts) { AlertGrouping.counts(mapAlerts) }
     val temps = remember(state.temps) { state.temps.map { TempMarker(it.lat, it.lon, it.celsius) } }
-    var camera by remember { mutableStateOf<CameraRequest?>(null) }
-    var cameraToken by remember { mutableIntStateOf(0) }
     var barHeight by remember { mutableStateOf(0.dp) }
+    var controlsHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
+    val severity = remember(snap, demo) {
+        if (demo) DebugAlerts.samples.groupBy { it.communityId }.mapValues { (_, l) -> l.maxOf { it.severity } }
+        else snap?.maxSeverity().orEmpty()
+    }
     val topPad = topInset + 8.dp
 
     Box(modifier.fillMaxSize()) {
@@ -96,41 +116,33 @@ fun MapScreen(
             modifier = Modifier.fillMaxSize(),
             temps = temps, alerts = markers,
             showTemps = state.showTemps, showAlerts = state.showAlerts, showRadar = state.showRadar && active,
-            onAlertClick = { onSelect(it.id) },
-            topInset = topPad, bottomInset = bottomInset, cameraRequest = camera, onBarHeight = { barHeight = it },
+            onAlertClick = { onSelect(it.id) }, mapAlerts = mapAlerts, hiddenAlertTypes = hiddenTypes,
+            selectedCommunityId = state.mapSelectedId, severityByCommunity = severity, onCommunitySelected = onSelect,
+            topControlsHeight = controlsHeight, extraBottomInset = if (state.mapSelectedId != null) 150.dp else 0.dp,
+            topInset = topPad + 26.dp, bottomInset = bottomInset, onBarHeight = { barHeight = it },
         )
-        // Controles superiores: marca discreta, capas y regiones.
+        // Controles superiores: marca discreta + UNA barra fina (comunidad | capas y tipos de aviso).
         Column(
-            Modifier.align(Alignment.TopStart).padding(start = Dimens.screenH, end = Dimens.screenH, top = topPad).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            Modifier.align(Alignment.TopStart).padding(start = Dimens.screenH, end = Dimens.screenH, top = topPad).fillMaxWidth()
+                .onSizeChanged { controlsHeight = with(density) { it.height.toDp() } + topPad + 8.dp },
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Box(Modifier.height(48.dp), contentAlignment = Alignment.CenterStart) { Glass(Modifier.heightIn(min = 32.dp)) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(heroBrush()))
-                    Text(
-                        "METEOALERT", Modifier.padding(start = 8.dp), maxLines = 1, style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            } }
-            Glass(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LayerChip(stringResource(R.string.layer_radar), Icons.Filled.Radar, state.showRadar, onRadar)
-                    LayerChip(stringResource(R.string.layer_temp), Icons.Filled.Thermostat, state.showTemps, onTemps)
-                    LayerChip(stringResource(R.string.layer_alerts), Icons.Filled.Warning, state.showAlerts, onAlerts)
-                }
-            }
-            Glass(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RegionChip(stringResource(R.string.region_spain)) { camera = CameraRequest(MapRegion.PENINSULA, ++cameraToken) }
-                    RegionChip(stringResource(R.string.region_balearic)) { camera = CameraRequest(MapRegion.BALEARES, ++cameraToken) }
-                    RegionChip(stringResource(R.string.region_canary)) { camera = CameraRequest(MapRegion.CANARIAS, ++cameraToken) }
+            Text(
+                "METEOALERT",
+                Modifier.padding(start = 6.dp).combinedClickable(onClick = {}, onLongClick = { if (DebugAlerts.available(ctx)) demo = !demo }),
+                style = brandStyle(),
+            )
+            Row(Modifier.fillMaxWidth().padding(end = 56.dp)) {
+                Glass(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().padding(end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CommunityPicker(state.mapSelectedId, severity, onSelect, Modifier.weight(1f), embedded = true)
+                        Box(Modifier.width(1.dp).height(24.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                        MapLayersButton(
+                            state.showRadar, state.showTemps, state.showAlerts, onRadar, onTemps, onAlerts,
+                            hiddenTypes, { hiddenTypes = it }, counts,
+                            radarLabel = stringResource(R.string.layer_radar), tempsLabel = "Temperaturas", alertsLabel = stringResource(R.string.layer_alerts),
+                        )
+                    }
                 }
             }
         }
@@ -165,6 +177,7 @@ fun MapScreen(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun Glass(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(
@@ -172,30 +185,6 @@ private fun Glass(modifier: Modifier = Modifier, content: @Composable () -> Unit
         shadowElevation = 6.dp, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
         content = content,
     )
-}
-
-@Composable
-private fun RowScope.LayerChip(label: String, icon: ImageVector, selected: Boolean, onChange: (Boolean) -> Unit) {
-    val bg = if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-    Row(
-        Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(50)).background(bg)
-            .clickable { onChange(!selected) }.padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-    ) {
-        Icon(icon, null, Modifier.size(16.dp), tint = fg)
-        Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun RowScope.RegionChip(label: String, onClick: () -> Unit) {
-    Row(
-        Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(50)).clickable(onClick = onClick).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-    ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
 }
 
 /** Hoja inferior pequeña y arrastrable: arriba = ampliar, abajo = reducir / cerrar. */
@@ -256,3 +245,19 @@ private fun CommunitySheet(name: String, row: CommunityRow?, onClose: () -> Unit
         }
     }
 }
+
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private val BrandFont = androidx.compose.ui.text.font.FontFamily(
+    androidx.compose.ui.text.font.Font(
+        R.font.jost, androidx.compose.ui.text.font.FontWeight.Light,
+        variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(androidx.compose.ui.text.font.FontVariation.weight(300)),
+    ),
+)
+
+/** Marca discreta: sans geométrica fina (Jost Light, OFL) con tracking amplio y halo del color de fondo para leerse sobre el mapa. */
+@Composable
+private fun brandStyle() = androidx.compose.ui.text.TextStyle(
+    fontFamily = BrandFont, fontWeight = androidx.compose.ui.text.font.FontWeight.Light, fontSize = 13.sp, letterSpacing = 4.sp,
+    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+    shadow = androidx.compose.ui.graphics.Shadow(MaterialTheme.colorScheme.surface, androidx.compose.ui.geometry.Offset.Zero, 12f),
+)

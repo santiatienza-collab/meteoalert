@@ -16,3 +16,7 @@
 - Necesité tocar ui/Components.kt (`AlertType.icon()` es un `when` exhaustivo): iconos PROVISIONALES para los tipos nuevos (AcUnit/Thermostat/Thunderstorm/WbSunny/Air/Warning/WaterDrop/Waves). ui-agent: refinar. Emojis en AlertType.emoji.
 - Pendiente UI: filtros por tipo (AlertsLogic usa AlertType.entries), mostrar roadNote, distinguir FORECAST «estimado» (FIRE, FLOOD, ICE dentro de SNOW_COLD).
 - Propuesta DGT (data, futura): leer datex2_v37.xml (sin clave) y mostrar incidencias iceRoad/slipperyRoad reales por comunidad; requiere parser SAX y caché larga (4 MB).
+## maps3 -> ui
+- Anadir en Info la atribucion de limites (ver mapas.md). CommunityPicker ya esta en MapScreen (fila propia); redisenar su ubicacion si se desea (API: CommunityPicker(selectedId, severityByCommunity, onSelected, modifier)).
+- WeatherMap(selectedCommunityId, onCommunitySelected, topControlsHeight, extraBottomInset) cableados; navegacion mapa<->aviso via onSelect/onOpenDetails existentes.
+- Nota: el coordinador envio a maps3 una peticion dirigida a feeds3 (fusion Nieve+Frio, lat/lon de alertas, puntos marinos). No aplicada: data/** fuera de ambito de maps.
