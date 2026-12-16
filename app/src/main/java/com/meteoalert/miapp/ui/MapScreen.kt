@@ -46,10 +46,18 @@ fun MapScreen(
             onAlertClick = { onSelect(it.id) },
         )
         Column(Modifier.align(Alignment.TopStart).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LayerChip("Radar", state.showRadar, onRadar)
-                LayerChip("Temperaturas", state.showTemps, onTemps)
-                LayerChip("Alertas", state.showAlerts, onAlerts)
+            androidx.compose.material3.Surface(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), shadowElevation = 4.dp,
+            ) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LayerChip("Radar", state.showRadar, onRadar)
+                    LayerChip("Temp.", state.showTemps, onTemps)
+                    LayerChip("Alertas", state.showAlerts, onAlerts)
+                }
             }
             val d = state.data
             if (d !is DataState.Success || d.offlineError != null) StatusBanner(d, nowMs)
@@ -57,7 +65,7 @@ fun MapScreen(
         val sel = state.selectedId?.let { Communities.byId(it) }
         if (sel != null) {
             val row = AlertsLogic.rows(snap, emptySet()).firstOrNull { it.community.id == sel.id }
-            Card(Modifier.align(Alignment.BottomCenter).padding(8.dp).padding(bottom = 40.dp).fillMaxWidth()) {
+            Card(Modifier.align(Alignment.BottomCenter).padding(8.dp).padding(bottom = if (state.showRadar) 62.dp else 0.dp).fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(sel.name, style = MaterialTheme.typography.titleMedium)
                     val max = row?.maxSeverity

@@ -1,5 +1,17 @@
 package com.meteoalert.miapp.map
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.DpSize
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -10,14 +22,23 @@ import android.view.MotionEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -32,15 +53,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.osmdroid.config.Configuration
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.MapTileProviderBasic
 import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.tileprovider.util.SimpleInvalidationHandler
+import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.util.MapTileIndex
 import org.osmdroid.views.MapView
@@ -56,39 +82,119 @@ private class RainTileSource(val host: String, val path: String) :
         RadarFrames.tileUrl(host, path, MapTileIndex.getZoom(i), MapTileIndex.getX(i), MapTileIndex.getY(i))
 }
 
-/** Dibuja marcadores circulares con etiqueta en un único overlay (sin parpadeo, un solo draw). */
-private class DotsOverlay : Overlay() {
-    class Dot(val lat: Double, val lon: Double, val color: Int, val label: String, val radius: Float, val tag: String? = null)
+// CARTO exige ya API key (devuelve teselas con marca de agua); Esri Canvas gris es sobrio y sin clave.
+private const val ATTRIBUTION = "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors"
+private class EsriGray(style: String) : OnlineTileSourceBase(
+    "Esri_$style", 0, 16, 256, ".png", arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/$style/MapServer/tile/"), ATTRIBUTION,
+) {
+    override fun getTileURLString(i: Long) =
+        "${baseUrl}${MapTileIndex.getZoom(i)}/${MapTileIndex.getY(i)}/${MapTileIndex.getX(i)}"
+}
+private val CARTO_LIGHT by lazy { EsriGray("World_Light_Gray_Base") }
+private val CARTO_DARK by lazy { EsriGray("World_Dark_Gray_Base") }
+
+/** España peninsular + Baleares + Canarias, y límite de desplazamiento. */
+/** Canarias queda accesible desplazando el mapa (dentro de SCROLL_LIMIT). */
+private val SPAIN_VIEW = BoundingBox(44.0, 4.8, 35.6, -9.8)
+private val SCROLL_LIMIT = BoundingBox(48.0, 10.0, 25.0, -21.0)
+private const val MIN_ZOOM = 4.0
+private const val MAX_ZOOM = 13.0
+/** Por encima de este zoom el radar (tiles nativos hasta z7) se ve demasiado borroso: se oculta. */
+private const val RADAR_MAX_VISIBLE_ZOOM = 9.5
+
+/**
+ * Dibuja marcadores circulares con etiqueta en un único overlay (un solo draw, sin asignaciones por dot).
+ * Tamaños en dp. [minSepDp]>0 activa declutter por distancia en pantalla: se pintan por orden de prioridad
+ * y se omiten los que quedan a menos de esa separación de uno ya pintado o de un punto de [avoid].
+ */
+private class DotsOverlay(private val minSepDp: Float = 0f) : Overlay() {
+    class Dot(val lat: Double, val lon: Double, val color: Int, val label: String, val radiusDp: Float, val tag: String? = null, val pin: Boolean = false)
 
     var dots: List<Dot> = emptyList()
     var onTap: ((String) -> Unit)? = null
+    var avoid: DotsOverlay? = null
+    private var drawnX = FloatArray(0)
+    private var drawnY = FloatArray(0)
+    private var drawnN = 0
+
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFFFFFFFF.toInt(); strokeWidth = 3f }
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF000000.toInt(); textAlign = Paint.Align.CENTER; textSize = 30f; isFakeBoldText = true }
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFFFFFFFF.toInt() }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF000000.toInt(); textAlign = Paint.Align.CENTER; isFakeBoldText = true }
     private val pt = android.graphics.Point()
+    private val gp = GeoPoint(0.0, 0.0)
+    private val path = android.graphics.Path()
+    private val rect = android.graphics.RectF()
+
+    private fun near(xs: FloatArray, ys: FloatArray, n: Int, x: Float, y: Float, sep: Float): Boolean {
+        for (i in 0 until n) { val dx = xs[i] - x; val dy = ys[i] - y; if (dx * dx + dy * dy < sep * sep) return true }
+        return false
+    }
 
     override fun draw(c: Canvas, map: MapView, shadow: Boolean) {
         if (shadow) return
+        val dens = map.resources.displayMetrics.density
+        stroke.strokeWidth = 1.5f * dens
         val proj = map.projection
         val bb = map.boundingBox.increaseByScale(1.2f)
+        if (drawnX.size < dots.size) { drawnX = FloatArray(dots.size); drawnY = FloatArray(dots.size) }
+        drawnN = 0
+        val sep = minSepDp * dens
+        val av = avoid
         for (d in dots) {
             if (d.lat > bb.latNorth || d.lat < bb.latSouth || d.lon > bb.lonEast || d.lon < bb.lonWest) continue
-            proj.toPixels(GeoPoint(d.lat, d.lon), pt)
+            gp.setCoords(d.lat, d.lon)
+            proj.toPixels(gp, pt)
+            val x = pt.x.toFloat()
+            val y = pt.y.toFloat()
+            if (sep > 0f && (near(drawnX, drawnY, drawnN, x, y, sep) ||
+                    (av != null && near(av.drawnX, av.drawnY, av.drawnN, x, y, sep)))
+            ) continue
+            drawnX[drawnN] = x; drawnY[drawnN] = y; drawnN++
+            val r = d.radiusDp * dens
             fill.color = d.color
-            c.drawCircle(pt.x.toFloat(), pt.y.toFloat(), d.radius, fill)
-            c.drawCircle(pt.x.toFloat(), pt.y.toFloat(), d.radius, stroke)
-            if (d.label.isNotEmpty()) c.drawText(d.label, pt.x.toFloat(), pt.y + 10f, text)
+            if (d.pin) {
+                // Pin limpio: cabeza circular + punta hacia la coordenada.
+                val cy = y - r * 1.5f
+                path.rewind()
+                path.moveTo(x, y)
+                path.lineTo(x - r * 0.8f, cy + r * 0.6f)
+                path.lineTo(x + r * 0.8f, cy + r * 0.6f)
+                path.close()
+                c.drawPath(path, fill)
+                c.drawCircle(x, cy, r, fill)
+                c.drawCircle(x, cy, r, stroke)
+                text.color = if (d.color == 0xFFFBC02D.toInt()) 0xFF3E2F00.toInt() else 0xFFFFFFFF.toInt()
+                text.textSize = r * 1.1f
+                c.drawText(d.label, x, cy + text.textSize * 0.35f, text)
+            } else if (d.label.isEmpty()) {
+                c.drawCircle(x, y, r, fill)
+                c.drawCircle(x, y, r, stroke)
+            } else {
+                // Etiqueta tipo píldora con color suave de la escala.
+                text.textSize = r * 1.05f
+                text.color = 0xFF1B1B1F.toInt()
+                val w = text.measureText(d.label) / 2 + r * 0.55f
+                val h = r * 0.85f
+                rect.set(x - w, y - h, x + w, y + h)
+                fill.color = (d.color and 0x00FFFFFF) or 0xE6000000.toInt()
+                c.drawRoundRect(rect, h, h, fill)
+                c.drawRoundRect(rect, h, h, stroke)
+                c.drawText(d.label, x, y + text.textSize * 0.35f, text)
+            }
         }
     }
 
     override fun onSingleTapConfirmed(e: MotionEvent, map: MapView): Boolean {
         val cb = onTap ?: return false
+        val dens = map.resources.displayMetrics.density
         val proj = map.projection
-        val hit = dots.filter { it.tag != null }.firstOrNull {
+        // El último dibujado queda encima: tiene prioridad al tocar.
+        val hit = dots.filter { it.tag != null }.lastOrNull {
             proj.toPixels(GeoPoint(it.lat, it.lon), pt)
             val dx = pt.x - e.x
-            val dy = pt.y - e.y
-            dx * dx + dy * dy <= (it.radius + 16) * (it.radius + 16)
+            val dy = pt.y - (if (it.pin) it.radiusDp * 1.5f * dens else 0f) - e.y
+            val r = (it.radiusDp + 10) * dens
+            dx * dx + dy * dy <= r * r
         } ?: return false
         cb(hit.tag!!)
         return true
@@ -105,11 +211,13 @@ private fun lastCoarse(ctx: Context): GeoPoint? {
 
 /**
  * Mapa meteorológico reutilizable (osmdroid).
- * @param temps marcadores de temperatura (capa opcional con [showTemps])
- * @param alerts alertas por comunidad; [onAlertClick] recibe el id
- * @param showRadar radar RainViewer animado (zoom nativo máx. 7; se reescala al acercar)
+ * @param temps marcadores de temperatura (capa opcional con [showTemps]); con zoom bajo se muestran menos
+ * @param alerts alertas por comunidad; [onAlertClick] recibe el id. Tienen prioridad: las temperaturas no las tapan
+ * @param showRadar radar RainViewer animado (tiles nativos hasta z7; se reescala hasta z9.5 y se oculta más allá)
  * Ubicación: el botón pide ACCESS_COARSE_LOCATION en contexto al pulsarlo.
+ * @param bottomInset alto reservado abajo por otros elementos (no usado por el mapa, sí por la barra de radar)
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WeatherMap(
     modifier: Modifier = Modifier,
@@ -118,42 +226,56 @@ fun WeatherMap(
     showTemps: Boolean = true,
     showAlerts: Boolean = true,
     showRadar: Boolean = true,
-    initialCenter: GeoPoint = GeoPoint(40.2, -3.7),
-    initialZoom: Double = 6.0,
     onAlertClick: (CommunityAlert) -> Unit = {},
 ) {
     val ctx = LocalContext.current
+    var zoom by remember { mutableStateOf(5.0) }
+    val dark = androidx.compose.foundation.isSystemInDarkTheme()
     val map = remember {
         Configuration.getInstance().userAgentValue = ctx.packageName
         MapView(ctx).apply {
-            setTileSource(TileSourceFactory.MAPNIK)
+            setTileSource(if (dark) CARTO_DARK else CARTO_LIGHT)
             setMultiTouchControls(true)
             isTilesScaledToDpi = true
-            controller.setZoom(initialZoom)
-            controller.setCenter(initialCenter)
+            minZoomLevel = MIN_ZOOM
+            maxZoomLevel = MAX_ZOOM
+            setScrollableAreaLimitDouble(SCROLL_LIMIT)
+            zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
+            controller.setZoom(5.0)
+            controller.setCenter(GeoPoint(36.0, -6.0))
+            addOnFirstLayoutListener { _, _, _, _, _ -> zoomToBoundingBox(SPAIN_VIEW, false) }
+            addMapListener(object : MapListener {
+                override fun onScroll(event: ScrollEvent?) = false
+                override fun onZoom(event: ZoomEvent?): Boolean { zoom = zoomLevelDouble; return false }
+            })
         }
     }
-    val tempOverlay = remember { DotsOverlay() }
     val alertOverlay = remember { DotsOverlay() }
+    val tempOverlay = remember { DotsOverlay(minSepDp = 34f).also { it.avoid = alertOverlay } }
     val meOverlay = remember { DotsOverlay() }
 
     DisposableEffect(map) {
-        map.overlays.add(tempOverlay); map.overlays.add(alertOverlay); map.overlays.add(meOverlay)
+        // Alertas antes que temperaturas: las temperaturas evitan los puntos de alerta ya pintados.
+        map.overlays.add(alertOverlay); map.overlays.add(tempOverlay); map.overlays.add(meOverlay)
         map.onResume()
         onDispose { map.onPause(); map.onDetach() }
     }
 
+    LaunchedEffect(dark) { map.setTileSource(if (dark) CARTO_DARK else CARTO_LIGHT) }
+
     // Capas de puntos: se recalculan solo cuando cambian los datos.
     LaunchedEffect(temps, showTemps) {
-        tempOverlay.dots = if (showTemps) temps.map {
-            DotsOverlay.Dot(it.lat, it.lon, TempScale.color(it.celsius), "${Math.round(it.celsius)}°", 30f)
+        // Prioridad: temperaturas más extremas primero.
+        tempOverlay.dots = if (showTemps) temps.sortedByDescending { Math.abs(it.celsius - 15) }.map {
+            DotsOverlay.Dot(it.lat, it.lon, TempScale.color(it.celsius), "${Math.round(it.celsius)}°", 10f)
         } else emptyList()
         map.invalidate()
     }
     LaunchedEffect(alerts, showAlerts) {
         val byId = alerts.associateBy { it.id }
-        alertOverlay.dots = if (showAlerts) alerts.map {
-            DotsOverlay.Dot(it.lat, it.lon, severityColor(it.severity), "!", 26f, it.id)
+        // Se pintan de menor a mayor severidad: la roja queda encima.
+        alertOverlay.dots = if (showAlerts) alerts.sortedBy { it.severity.ordinal }.map {
+            DotsOverlay.Dot(it.lat, it.lon, severityColor(it.severity), "!", 9f, it.id, pin = true)
         } else emptyList()
         alertOverlay.onTap = { id -> byId[id]?.let(onAlertClick) }
         map.invalidate()
@@ -166,6 +288,7 @@ fun WeatherMap(
     var playing by remember { mutableStateOf(true) }
     var opacity by remember { mutableFloatStateOf(0.7f) }
     val overlays = remember { mutableMapOf<String, TilesOverlay>() }
+    val radarVisible = showRadar && zoom <= RADAR_MAX_VISIBLE_ZOOM
 
     LaunchedEffect(showRadar) {
         if (!showRadar) return@LaunchedEffect
@@ -181,16 +304,16 @@ fun WeatherMap(
             delay(5 * 60_000L)
         }
     }
-    LaunchedEffect(playing, frames, showRadar) {
+    LaunchedEffect(playing, frames, radarVisible) {
         val n = frames?.frames?.size ?: 0
-        while (playing && showRadar && n > 1) {
+        while (playing && radarVisible && n > 1) {
             delay(700)
             idx = (idx + 1) % n
         }
     }
-    LaunchedEffect(frames, idx, opacity, showRadar) {
+    LaunchedEffect(frames, idx, opacity, radarVisible) {
         val f = frames
-        if (f == null || !showRadar) {
+        if (f == null || !radarVisible) {
             overlays.values.forEach { it.isEnabled = false }
             map.invalidate(); return@LaunchedEffect
         }
@@ -227,37 +350,93 @@ fun WeatherMap(
     Box(modifier.fillMaxSize()) {
         AndroidView(factory = { map }, modifier = Modifier.fillMaxSize())
 
-        FloatingActionButton(
+        // Controles "glass": superficie redondeada semitransparente con el color del tema.
+        val glass = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)
+        var opacityOpen by remember { mutableStateOf(false) }
+        val barH = if (showRadar) (if (opacityOpen) 84.dp else 44.dp) else 0.dp
+        Surface(
             onClick = {
                 val granted = androidx.core.content.ContextCompat.checkSelfPermission(
                     ctx, Manifest.permission.ACCESS_COARSE_LOCATION,
                 ) == android.content.pm.PackageManager.PERMISSION_GRANTED
                 if (granted) goToMe(ctx, map, meOverlay) else launcher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
             },
-            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
-        ) { Text("Mi ubicación", modifier = Modifier.padding(horizontal = 12.dp)) }
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = barH + 18.dp).size(44.dp),
+            shape = CircleShape, color = glass, shadowElevation = 4.dp,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.Place, contentDescription = "Mi ubicación", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+
+        Text(
+            ATTRIBUTION, fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = barH + 10.dp),
+        )
 
         if (showRadar) {
-            Card(Modifier.align(Alignment.BottomCenter).padding(12.dp)) {
-                Column(Modifier.padding(12.dp)) {
-                    val f = frames
-                    if (f == null) {
-                        Text(if (failed) "Radar no disponible" else "Cargando radar…")
-                    } else {
-                        val cur = f.frames.getOrNull(idx)
-                        val t = cur?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it.time * 1000)) }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { playing = !playing }) { Text(if (playing) "⏸" else "▶") }
-                            Text("Radar $t" + if (cur?.nowcast == true) " (previsión)" else "")
+            Surface(
+                Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.dp, vertical = 8.dp).fillMaxWidth()
+                    .animateContentSize(),
+                shape = RoundedCornerShape(22.dp), color = glass, shadowElevation = 4.dp,
+            ) {
+                val f = frames
+                if (f == null) {
+                    Box(Modifier.height(44.dp), contentAlignment = Alignment.CenterStart) {
+                        Text(if (failed) "Radar no disponible" else "Cargando radar…", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+                    }
+                } else {
+                    val cur = f.frames.getOrNull(idx)
+                    val t = cur?.let { SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it.time * 1000)) }
+                    val thin = remember { MutableInteractionSource() }
+                    val col = MaterialTheme.colorScheme.primary
+                    Column {
+                        Row(Modifier.height(44.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                Modifier.size(36.dp).clip(CircleShape).clickable { playing = !playing },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Canvas(Modifier.size(16.dp)) {
+                                    if (playing) {
+                                        val w = size.width * 0.3f
+                                        drawRoundRect(col, Offset(size.width * 0.1f, 0f), Size(w, size.height), CornerRadius(2f))
+                                        drawRoundRect(col, Offset(size.width * 0.6f, 0f), Size(w, size.height), CornerRadius(2f))
+                                    } else {
+                                        val p = Path().apply {
+                                            moveTo(size.width * 0.1f, 0f); lineTo(size.width, size.height / 2); lineTo(size.width * 0.1f, size.height); close()
+                                        }
+                                        drawPath(p, col)
+                                    }
+                                }
+                            }
+                            Text(
+                                if (radarVisible) t.orEmpty() + if (cur?.nowcast == true) "*" else "" else "Acerca menos",
+                                style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 6.dp),
+                            )
+                            Slider(
+                                value = idx.toFloat(),
+                                onValueChange = { playing = false; idx = it.toInt() },
+                                valueRange = 0f..(f.frames.size - 1).coerceAtLeast(1).toFloat(),
+                                modifier = Modifier.weight(1f).height(32.dp),
+                                thumb = { SliderDefaults.Thumb(thin, thumbSize = DpSize(14.dp, 14.dp)) },
+                                track = { st -> SliderDefaults.Track(st, Modifier.height(4.dp), thumbTrackGapSize = 0.dp, trackInsideCornerSize = 0.dp, drawStopIndicator = null) },
+                            )
+                            Text(
+                                if (opacityOpen) "▾" else "◐", fontSize = 16.sp,
+                                modifier = Modifier.padding(start = 4.dp).clip(CircleShape)
+                                    .clickable { opacityOpen = !opacityOpen }.padding(8.dp),
+                            )
                         }
-                        Slider(
-                            value = idx.toFloat(),
-                            onValueChange = { playing = false; idx = it.toInt() },
-                            valueRange = 0f..(f.frames.size - 1).coerceAtLeast(1).toFloat(),
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Opacidad")
-                            Slider(value = opacity, onValueChange = { opacity = it }, valueRange = 0.2f..1f)
+                        if (opacityOpen) {
+                            Row(Modifier.height(36.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Opacidad ${(opacity * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
+                                Slider(
+                                    value = opacity, onValueChange = { opacity = it }, valueRange = 0.2f..1f,
+                                    modifier = Modifier.weight(1f).height(28.dp).padding(start = 8.dp),
+                                    thumb = { SliderDefaults.Thumb(thin, thumbSize = DpSize(14.dp, 14.dp)) },
+                                    track = { st -> SliderDefaults.Track(st, Modifier.height(4.dp), thumbTrackGapSize = 0.dp, trackInsideCornerSize = 0.dp, drawStopIndicator = null) },
+                                )
+                            }
                         }
                     }
                 }
@@ -268,7 +447,7 @@ fun WeatherMap(
 
 private fun goToMe(ctx: Context, map: MapView, me: DotsOverlay) {
     val p = lastCoarse(ctx) ?: return
-    me.dots = listOf(DotsOverlay.Dot(p.latitude, p.longitude, 0xFF1976D2.toInt(), "", 14f))
+    me.dots = listOf(DotsOverlay.Dot(p.latitude, p.longitude, 0xFF1976D2.toInt(), "", 7f))
     map.controller.animateTo(p, 9.0, 800L)
     map.invalidate()
 }

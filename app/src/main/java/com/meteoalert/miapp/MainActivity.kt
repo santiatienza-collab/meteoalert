@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.meteoalert.miapp.notifications.AlertNotifier
+import com.meteoalert.miapp.notifications.AlertCheckWorker
 import com.meteoalert.miapp.ui.MeteoApp
 import com.meteoalert.miapp.ui.theme.MeteoalertTheme
 
@@ -19,6 +20,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         AlertNotifier.createChannels(this)
+        AlertCheckWorker.schedule(this)
         deepLinkKey = intent?.getStringExtra(AlertNotifier.EXTRA_ALERT_KEY)
         setContent {
             MeteoalertTheme {
