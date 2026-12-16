@@ -1,4 +1,211 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Meteoalert</title>
-<style>body{font-family:system-ui;max-width:42rem;margin:3rem auto;padding:0 1rem;line-height:1.6}h1{margin-bottom:0}</style></head>
-<body><h1>Meteoalert</h1><p>Alertas meteorológicas en tu Android, mejoradas continuamente por 3 agentes IA: interfaz, datos y mapas/notificaciones.</p>
-<p><a href="https://github.com/santiatienza-collab/meteoalert/releases">Descargar APK</a> · <a href="https://github.com/santiatienza-collab/meteoalert">Código</a></p></body></html>
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meteoalert · Alertas meteorológicas</title>
+<meta name="description" content="Meteoalert: avisos meteorológicos por comunidad autónoma, radar en tiempo real y mapa. Solo fuentes públicas.">
+<meta name="theme-color" content="#0a1626">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' rx='24' fill='%2314355f'/%3E%3Ccircle cx='68' cy='40' r='10.5' fill='%23ffb020'/%3E%3Cpath fill='%23fff' d='M29,58a9,9 0 1,0 18,0a9,9 0 1,0 -18,0M37,52a13,13 0 1,0 26,0a13,13 0 1,0 -26,0M53,57a10,10 0 1,0 20,0a10,10 0 1,0 -20,0M38,58h25v9h-25z'/%3E%3Cpath d='M37,72L34,80M69,70L66,78' stroke='%237cc4ff' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3Cpath fill='%23ffb020' stroke='%2314355f' stroke-width='1.4' stroke-linejoin='round' d='M54,63L47,76H52.5L50,87L60,72H55L58,63Z'/%3E%3C/svg%3E">
+<style>
+@font-face{font-family:"Jost";src:url("assets/jost.ttf") format("truetype");font-weight:100 900;font-display:swap}
+:root{
+  --bg:#08111f; --bg2:#0d1c33; --card:#101f38; --line:#1c2f4f;
+  --ink:#eaf1fb; --mute:#9db0cc; --sky:#8ec5ff; --amber:#ffb020;
+  --yellow:#f5c518; --orange:#f08a1c; --red:#e5484d;
+  --maxw:1080px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--sky);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:var(--maxw);margin:0 auto;padding:0 20px}
+h1,h2,h3,.brand{font-family:"Jost",system-ui,sans-serif}
+
+/* Cabecera */
+header{position:sticky;top:0;z-index:5;background:rgba(8,17,31,.82);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;justify-content:space-between;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:.22em;font-size:15px;color:var(--ink)}
+.brand svg{width:30px;height:30px;border-radius:8px}
+nav{display:flex;gap:22px;font-size:14px}
+nav a{color:var(--mute)}
+nav a:hover{color:var(--ink);text-decoration:none}
+
+/* Héroe */
+.hero{background:radial-gradient(1000px 500px at 80% -10%,#16325c 0%,transparent 60%),var(--bg);padding:72px 0 40px}
+.hero .wrap{display:grid;grid-template-columns:1.05fr .95fr;gap:40px;align-items:center}
+.eyebrow{font-family:"Jost";letter-spacing:.28em;text-transform:uppercase;font-size:12px;color:var(--amber);margin:0 0 14px}
+h1{font-size:clamp(36px,5.2vw,58px);line-height:1.06;margin:0 0 18px;font-weight:600;letter-spacing:-.01em}
+.lead{color:var(--mute);font-size:18px;max-width:34em;margin:0 0 28px}
+.cta{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:13px 22px;border-radius:999px;font-weight:600;font-size:15px;border:1px solid var(--line);color:var(--ink);background:transparent}
+.btn.primary{background:var(--sky);color:#06203d;border-color:var(--sky)}
+.btn:hover{text-decoration:none;filter:brightness(1.08)}
+.note{color:var(--mute);font-size:13px;margin-top:14px}
+
+/* Móviles */
+.phones{display:flex;justify-content:center;gap:16px;align-items:flex-start}
+.phone{width:min(220px,42vw);border-radius:30px;border:6px solid #1b2c4a;background:#000;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.phone img{display:block;width:100%;height:auto}
+.phones .phone:nth-child(2){margin-top:46px}
+
+/* Secciones */
+section{padding:72px 0}
+section.alt{background:var(--bg2)}
+h2{font-size:clamp(28px,3.6vw,40px);margin:0 0 10px;font-weight:600;letter-spacing:-.005em}
+.sub{color:var(--mute);margin:0 0 36px;max-width:40em}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
+.card h3{margin:0 0 6px;font-size:19px;font-weight:600}
+.card p{margin:0;color:var(--mute);font-size:15px}
+.ico{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:#16305a;margin-bottom:14px;font-size:20px}
+
+/* Tipos */
+.types{display:flex;flex-wrap:wrap;gap:10px}
+.chip{padding:9px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:14px}
+
+/* Niveles */
+.levels{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.level{border-radius:18px;padding:20px;border:1px solid var(--line);background:var(--card);border-left-width:6px}
+.level.y{border-left-color:var(--yellow)} .level.o{border-left-color:var(--orange)} .level.r{border-left-color:var(--red)}
+.level b{font-family:"Jost";font-size:18px;display:block;margin-bottom:4px}
+.level span{color:var(--mute);font-size:14px}
+
+/* Capturas */
+.shots{display:flex;gap:22px;justify-content:center;flex-wrap:wrap}
+.shots figure{margin:0;text-align:center;width:min(240px,44vw)}
+.shots figcaption{margin-top:12px;color:var(--mute);font-size:14px}
+
+/* Pie */
+.disclaimer{border:1px solid var(--line);border-left:6px solid var(--amber);background:var(--card);border-radius:16px;padding:18px 20px;color:var(--mute)}
+.disclaimer b{color:var(--ink)}
+footer{border-top:1px solid var(--line);padding:34px 0 50px;color:var(--mute);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between}
+footer ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 22px}
+
+@media(max-width:820px){
+  .hero .wrap{grid-template-columns:1fr}
+  .hero{padding-top:44px}
+  nav{display:none}
+  .phones{margin-top:8px}
+}
+@media (prefers-reduced-motion:no-preference){
+  .phone{transition:transform .4s ease} .phone:hover{transform:translateY(-6px)}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Meteoalert">
+      <svg viewBox="0 0 108 108" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a1a33"/><stop offset=".5" stop-color="#14355f"/><stop offset="1" stop-color="#2a6aa8"/></linearGradient></defs><rect width="108" height="108" fill="url(#g)"/><circle cx="68" cy="40" r="10.5" fill="#ffb020"/><path fill="#fff" d="M29,58a9,9 0 1,0 18,0a9,9 0 1,0 -18,0M37,52a13,13 0 1,0 26,0a13,13 0 1,0 -26,0M53,57a10,10 0 1,0 20,0a10,10 0 1,0 -20,0M38,58h25v9h-25z"/><path d="M37,72L34,80M69,70L66,78" stroke="#7cc4ff" stroke-width="3" stroke-linecap="round" fill="none"/><path fill="#ffb020" stroke="#14355f" stroke-width="1.4" stroke-linejoin="round" d="M54,63L47,76H52.5L50,87L60,72H55L58,63Z"/></svg>
+      METEOALERT
+    </a>
+    <nav>
+      <a href="#funciones">Funciones</a>
+      <a href="#avisos">Avisos</a>
+      <a href="#capturas">Capturas</a>
+      <a href="#fuentes">Fuentes</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+<div class="hero">
+  <div class="wrap">
+    <div>
+      <p class="eyebrow">Alertas meteorológicas · España</p>
+      <h1>Prevenidos antes de que llegue el temporal.</h1>
+      <p class="lead">Avisos por comunidad autónoma, radar en tiempo real y un mapa claro para saber qué pasa donde vives. Con consejos de seguridad en cada aviso.</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/santiatienza-collab/meteoalert/releases">Descargar para Android</a>
+        <a class="btn" href="https://github.com/santiatienza-collab/meteoalert">Ver el código</a>
+      </div>
+      <p class="note">Android 7.0 o superior · gratuita · sin cuenta ni publicidad</p>
+    </div>
+    <div class="phones" aria-label="Capturas de la aplicación">
+      <div class="phone"><img src="assets/shot-mapa.jpg" alt="Mapa con radar y avisos por comunidad" width="540" height="1113"></div>
+      <div class="phone"><img src="assets/shot-alertas.jpg" alt="Lista de avisos por comunidad" width="540" height="1113"></div>
+    </div>
+  </div>
+</div>
+
+<section id="funciones">
+  <div class="wrap">
+    <h2>Todo lo importante, de un vistazo</h2>
+    <p class="sub">Pensada para ser sencilla: pocas pantallas, información clara y nada que sobre.</p>
+    <div class="grid">
+      <div class="card"><div class="ico">🗺️</div><h3>Mapa por comunidades</h3><p>Cada comunidad autónoma con su contorno y el color de su aviso más grave. Elige una y el mapa se centra en ella.</p></div>
+      <div class="card"><div class="ico">📡</div><h3>Radar en tiempo real</h3><p>Animación de las últimas horas de precipitación, con control de tiempo y velocidad.</p></div>
+      <div class="card"><div class="ico">⚠️</div><h3>Avisos oficiales</h3><p>Los avisos de AEMET se combinan con la previsión. Cada uno indica si es oficial o estimado.</p></div>
+      <div class="card"><div class="ico">🛡️</div><h3>Qué hacer</h3><p>Consejos breves de seguridad para cada tipo de aviso, con su horario de inicio y fin.</p></div>
+      <div class="card"><div class="ico">🔔</div><h3>Notificaciones</h3><p>Te avisa de los avisos naranja y rojo de la comunidad que sigas, también en segundo plano.</p></div>
+      <div class="card"><div class="ico">🌙</div><h3>Tu apariencia</h3><p>Modo oscuro por defecto, claro o automático, varias paletas y tamaño de texto ajustable.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="avisos" class="alt">
+  <div class="wrap">
+    <h2>Los avisos que cubre</h2>
+    <p class="sub">Los mismos niveles que usan los servicios oficiales, con icono y texto además del color.</p>
+    <div class="types" style="margin-bottom:34px">
+      <span class="chip">Lluvias</span><span class="chip">Inundaciones</span><span class="chip">Tormentas</span><span class="chip">Granizo</span>
+      <span class="chip">Viento</span><span class="chip">Nieve y frío</span><span class="chip">Hielo en carreteras</span><span class="chip">Heladas</span>
+      <span class="chip">Calor y ola de calor</span><span class="chip">Niebla</span><span class="chip">Oleaje y mar de fondo</span><span class="chip">Calima</span>
+      <span class="chip">Incendios</span><span class="chip">Aludes</span><span class="chip">Índice UV</span><span class="chip">Calidad del aire</span>
+    </div>
+    <div class="levels">
+      <div class="level y"><b>Precaución</b><span>Fenómenos habituales pero que pueden causar molestias o daños locales.</span></div>
+      <div class="level o"><b>Peligro</b><span>Fenómenos meteorológicos peligrosos. Atiende a las recomendaciones.</span></div>
+      <div class="level r"><b>Peligro extremo</b><span>Fenómenos de intensidad excepcional. Máxima precaución.</span></div>
+    </div>
+    <p class="note" style="margin-top:18px">El «hielo en carreteras» es una estimación de la zona a partir del modelo meteorológico, no el estado de una carretera concreta. Consulta a la DGT: 011 · infocar.dgt.es.</p>
+  </div>
+</section>
+
+<section id="capturas">
+  <div class="wrap">
+    <h2>La app</h2>
+    <p class="sub">Interfaz sobria, tipografía clara y modo oscuro.</p>
+    <div class="shots">
+      <figure><div class="phone"><img src="assets/shot-mapa.jpg" alt="Mapa" loading="lazy" width="540" height="1113"></div><figcaption>Mapa y radar</figcaption></figure>
+      <figure><div class="phone"><img src="assets/shot-comunidad.jpg" alt="Comunidad seleccionada" loading="lazy" width="540" height="1113"></div><figcaption>Una comunidad en detalle</figcaption></figure>
+      <figure><div class="phone"><img src="assets/shot-alertas.jpg" alt="Avisos" loading="lazy" width="540" height="1113"></div><figcaption>Avisos por comunidad</figcaption></figure>
+      <figure><div class="phone"><img src="assets/shot-opciones.jpg" alt="Opciones" loading="lazy" width="540" height="1113"></div><figcaption>Opciones y apariencia</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="fuentes" class="alt">
+  <div class="wrap">
+    <h2>Fuentes públicas y transparentes</h2>
+    <p class="sub">Meteoalert no usa claves ni servicios de pago.</p>
+    <div class="grid">
+      <div class="card"><h3>AEMET · MeteoAlarm</h3><p>Avisos oficiales de Meteoalerta publicados en MeteoAlarm.</p></div>
+      <div class="card"><h3>Open-Meteo</h3><p>Previsión horaria, estado del mar y calidad del aire.</p></div>
+      <div class="card"><h3>RainViewer</h3><p>Imágenes de radar de precipitación.</p></div>
+      <div class="card"><h3>Mapas</h3><p>© OpenStreetMap contributors · Esri, HERE, Garmin. Límites autonómicos: © Instituto Geográfico Nacional (CNIG), CC BY 4.0, vía es-atlas.</p></div>
+    </div>
+    <div class="disclaimer" style="margin-top:30px">
+      <b>Importante:</b> Meteoalert es una herramienta informativa y no sustituye a los avisos oficiales de AEMET ni a los servicios de emergencia. En caso de emergencia, llama al <b>112</b>.
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>© 2026 Meteoalert</div>
+    <ul>
+      <li><a href="https://github.com/santiatienza-collab/meteoalert">Código en GitHub</a></li>
+      <li><a href="https://github.com/santiatienza-collab/meteoalert/releases">Descargas</a></li>
+      <li><a href="third_party/OFL-Jost.txt">Tipografía Jost (OFL)</a></li>
+    </ul>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -146,7 +146,7 @@ private fun TypeToggle(t: AlertIcons.Info, on: Boolean, count: Int, modifier: Mo
         Column(Modifier.weight(1f)) {
             Text(t.label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (on) cs.onSurface else cs.onSurfaceVariant)
-            if (count > 0) Text(pluralStringResource(R.plurals.communities_short, count, count), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            if (count > 0) Text(pluralStringResource(R.plurals.communities_short, count, count), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1)
         }
     }
 }

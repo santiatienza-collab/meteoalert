@@ -1,30 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Círculos de radar -->
+    <!-- Halo del sol -->
     <path
-        android:pathData="M54,54m-34,0a34,34 0 1,0 68,0a34,34 0 1,0 -68,0"
+        android:pathData="M68,40m-15,0a15,15 0 1,0 30,0a15,15 0 1,0 -30,0"
         android:strokeWidth="1.2"
-        android:strokeColor="#2EFFFFFF" />
-    <path
-        android:pathData="M54,54m-25,0a25,25 0 1,0 50,0a25,25 0 1,0 -50,0"
-        android:strokeWidth="1.2"
-        android:strokeColor="#40FFFFFF" />
+        android:strokeColor="#40FFC845" />
+    <!-- Sol -->
+    <path android:pathData="M68,40m-10.5,0a10.5,10.5 0 1,0 21,0a10.5,10.5 0 1,0 -21,0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="60"
+                android:startY="30"
+                android:endX="76"
+                android:endY="50"
+                android:startColor="#FFFFD35A"
+                android:endColor="#FFFF9A1F" />
+        </aapt:attr>
+    </path>
     <!-- Nube -->
     <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M31,62a9,9 0 1,0 18,0a9,9 0 1,0 -18,0
-                          M40,53a13,13 0 1,0 26,0a13,13 0 1,0 -26,0
-                          M57,60a10,10 0 1,0 20,0a10,10 0 1,0 -20,0
-                          M40,62h27v9h-27z" />
-    <!-- Rayo de alerta -->
+        android:pathData="M29,58a9,9 0 1,0 18,0a9,9 0 1,0 -18,0
+                          M37,52a13,13 0 1,0 26,0a13,13 0 1,0 -26,0
+                          M53,57a10,10 0 1,0 20,0a10,10 0 1,0 -20,0
+                          M38,58h25v9h-25z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="50"
+                android:startY="38"
+                android:endX="50"
+                android:endY="68"
+                android:startColor="#FFFFFFFF"
+                android:endColor="#FFC9DDF5" />
+        </aapt:attr>
+    </path>
+    <!-- Lluvia -->
     <path
-        android:fillColor="#FFFFC93C"
-        android:pathData="M57,59L47,76H54L51,90L64,71H56L60,59Z"
-        android:strokeWidth="1.6"
+        android:pathData="M37,72L34,80M69,70L66,78"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeColor="#FF7CC4FF" />
+    <!-- Rayo -->
+    <path
+        android:fillColor="#FFFFB020"
+        android:pathData="M54,63L47,76H52.5L50,87L60,72H55L58,63Z"
+        android:strokeWidth="1.4"
         android:strokeLineJoin="round"
-        android:strokeColor="#FF0E2A4D" />
+        android:strokeColor="#FF14355F" />
 </vector>

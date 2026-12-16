@@ -205,13 +205,14 @@ private fun TypesButton(hiddenCount: Int, onClick: () -> Unit) {
     Row(
         Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(50))
             .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(50))
             .clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = desc }
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(Icons.Filled.Tune, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-        Text(stringResource(R.string.filter_types), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        val fg = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+        Icon(Icons.Filled.Tune, null, Modifier.size(18.dp), tint = fg)
+        Text(stringResource(R.string.filter_types), style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
         if (active) Box(
             Modifier.size(20.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center,
         ) { Text("$hiddenCount", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary) }

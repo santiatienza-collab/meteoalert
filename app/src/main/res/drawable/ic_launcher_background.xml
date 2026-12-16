@@ -9,12 +9,26 @@
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
-                android:startX="20"
+                android:startX="54"
                 android:startY="0"
-                android:endX="88"
+                android:endX="54"
                 android:endY="108"
-                android:startColor="#FF0B1F3A"
-                android:endColor="#FF2F74B8" />
+                android:startColor="#FF0A1A33"
+                android:centerColor="#FF14355F"
+                android:endColor="#FF2A6AA8" />
         </aapt:attr>
     </path>
+    <!-- Isobaras muy tenues -->
+    <path
+        android:pathData="M-4,30C22,18 40,40 66,28S96,22 112,30"
+        android:strokeWidth="1"
+        android:strokeColor="#1FFFFFFF" />
+    <path
+        android:pathData="M-4,48C22,36 40,58 66,46S96,40 112,48"
+        android:strokeWidth="1"
+        android:strokeColor="#17FFFFFF" />
+    <path
+        android:pathData="M-4,84C22,72 40,94 66,82S96,76 112,84"
+        android:strokeWidth="1"
+        android:strokeColor="#14FFFFFF" />
 </vector>
