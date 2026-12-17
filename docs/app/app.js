@@ -1,3 +1,4 @@
+import * as budget from './budget.js';
 import { glyph } from "./glyphs.js";
 import { TYPES, SEV, ADVICE, normType, iconOrder, iconLabel } from './rules.js';
 import { COMM, COASTAL_FALLBACK, fetchAll } from './feeds.js';
@@ -201,7 +202,7 @@ async function loadAlerts() {
   try { cache = JSON.parse(localStorage.getItem(CACHE_KEY)); } catch {}
   if (cache && cache.v !== 2) cache = null;
   // Caché fresca (20 min): no se vuelve a pedir, para no agotar el límite gratuito de Open-Meteo.
-  if (cache && Date.now() - cache.t < TTL) { show(cache); status(''); return; }
+  if (cache && (Date.now() - cache.t < TTL * budget.ttlFactor() || budget.exhausted())) { show(cache); status(''); return; }
   status('Cargando alertas…');
   try {
     const r = await fetchAll();

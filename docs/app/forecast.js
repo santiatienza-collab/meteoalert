@@ -1,4 +1,5 @@
 // Pestaña «Previsión»: 7 días por comunidad, una sola petición multi-coordenada a Open-Meteo.
+import * as budget from './budget.js';
 import { glyph } from './glyphs.js';
 import { COMM } from './feeds.js';
 
@@ -39,8 +40,11 @@ export const forecastUrl = () =>
   `&hourly=${HOURLY}&daily=${DAILY}&forecast_days=7&timezone=Europe%2FMadrid&wind_speed_unit=kmh`;
 
 async function fetchForecast() {
+  budget.acquire(COMM.length);
   const r = await fetch(forecastUrl());
+  if (r.status === 429) budget.rateLimited();
   if (!r.ok) { const e = new Error('HTTP ' + r.status); e.http = r.status; throw e; }
+  budget.record(COMM.length);
   const j = await r.json();
   const arr = Array.isArray(j) ? j : [j];
   if (arr.length !== COMM.length) throw new Error('Respuesta incompleta');
@@ -249,7 +253,7 @@ async function load() {
   let cache = null;
   try { cache = JSON.parse(localStorage.getItem(CACHE_KEY)); } catch {}
   if (cache && cache.v !== 1) cache = null;
-  if (cache && Date.now() - cache.t < TTL) { data = cache.data; status(''); refresh(); return; }
+  if (cache && (Date.now() - cache.t < TTL * budget.ttlFactor() || budget.exhausted())) { data = cache.data; status(''); refresh(); return; }
   status('Cargando previsión…');
   try {
     data = await fetchForecast();

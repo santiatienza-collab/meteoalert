@@ -1,5 +1,6 @@
 // Port fiel de app/.../data/: Communities, SeaPoints, SeaZones, OpenMeteoParser/Batch, MeteoAlarm(+Parser/Feed), AlertMerger.
 // Alerta: { type, sev(1..3), detail, when, start, end, source:'OFFICIAL'|'FORECAST', summary, zones, roadNote, lat, lon }
+import * as budget from './budget.js';
 import { evaluate, hourly, TITLE, range, roadNote } from './rules.js';
 
 export const COMM = [
@@ -304,12 +305,15 @@ export function forecastAlerts(forecastBody, marineBody, airBody, communities = 
 
 // ---------- Red ----------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function getText(url, attempts = 3) {
+async function getText(url, attempts = 3, cost = 0) {
   let last;
+  if (cost) budget.acquire(cost);
   for (let n = 0; n < attempts; n++) {
     try {
       const r = await fetch(url);
+      if (r.status === 429 && cost) budget.rateLimited();
       if (!r.ok) throw Object.assign(new Error(String(r.status)), { http: r.status });
+      if (cost) budget.record(cost);
       return await r.text();
     } catch (e) {
       last = e;
@@ -327,11 +331,42 @@ async function officialBody() {
 }
 
 /** MergedAlertsFeed (prevision Open-Meteo + oficial MeteoAlarm). Lanza el error de la prevision si fallan ambas. */
+let zonesCache = null;
+async function loadZones() {
+  if (zonesCache) return zonesCache;
+  try { const r = await fetch('zones.json'); if (r.ok) zonesCache = await r.json(); } catch { /* sin zonas: centroides */ }
+  return zonesCache || [];
+}
+
+/** Evalua cada punto (zona) y deja, por comunidad, un aviso por tipo: el mas grave (empate: el que dura mas), con la zona. */
+export function zoneAlerts(forecastBody, marineBody, airBody, zones) {
+  const points = zones.map((z) => ({ id: z.community, name: z.name, lat: z.lat, lon: z.lon }));
+  const data = assemble(forecastBody, marineBody, airBody, points);
+  if (data.length !== points.length) throw Object.assign(new Error(`${data.length} puntos, esperados ${points.length}`), { parse: true });
+  const res = {};
+  for (const id of new Set(points.map((p) => p.id))) {
+    const idx = points.map((p, i) => (p.id === id ? i : -1)).filter((i) => i >= 0);
+    const multi = idx.length > 1, groups = new Map();
+    for (const i of idx) {
+      for (let a of evaluate(data[i])) {
+        if (multi && a.type !== 'WAVES') a = { ...a, place: points[i].name, summary: `${a.summary} · ${points[i].name}` };
+        const k = a.type + '|' + a.lat + '|' + a.lon, g = groups.get(k);
+        if (!g || a.sev > g.sev || (a.sev === g.sev && String(a.end) > String(g.end))) groups.set(k, a);
+      }
+    }
+    res[id] = [...groups.values()].sort((x, y) => y.sev - x.sev);
+  }
+  return res;
+}
+
+/** MergedAlertsFeed (prevision Open-Meteo + oficial MeteoAlarm). Lanza el error de la prevision si fallan ambas. */
 export async function fetchAll(nowMs = Date.now()) {
+  const zones = await loadZones();
+  const pts = zones.length ? zones : COMM;
   const fc = (async () => {
-    const base = await getText(forecastUrl());
-    const [marine, air] = await Promise.all([getText(marineUrl()).catch(() => null), getText(airUrl()).catch(() => null)]);
-    return forecastAlerts(base, marine, air);
+    const base = await getText(forecastUrl(pts), 3, pts.length);
+    const [marine, air] = await Promise.all([getText(marineUrl(), 3, SEA_FLAT.length).catch(() => null), getText(airUrl(pts), 3, pts.length).catch(() => null)]);
+    return zones.length ? zoneAlerts(base, marine, air, zones) : forecastAlerts(base, marine, air);
   })();
   const of = officialBody().then((b) => officialAlerts(b, nowMs));
   const [f, o] = await Promise.allSettled([fc, of]);
