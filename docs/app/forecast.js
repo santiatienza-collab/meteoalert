@@ -276,7 +276,6 @@ export function onShow(isLight) {
     $('#fcSel').onchange = (e) => selectComm(e.target.value, true);
     $('#fcHour').oninput = (e) => { hour = +e.target.value; daily = false; refresh(); };
     $('#fcDaily').onclick = () => { daily = !daily; refresh(); };
-    $('#fcCan').onclick = () => selectComm('CAN', true);
     initMap();
     load();
   }
