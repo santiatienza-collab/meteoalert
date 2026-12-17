@@ -6,6 +6,7 @@ import com.meteoalert.miapp.data.AlertsSnapshot
 import com.meteoalert.miapp.data.Communities
 import com.meteoalert.miapp.data.Community
 import com.meteoalert.miapp.data.FeedError
+import com.meteoalert.miapp.data.Provinces
 import com.meteoalert.miapp.data.Severity
 import com.meteoalert.miapp.data.WeatherAlert
 import com.meteoalert.miapp.map.AlertIcons
@@ -62,6 +63,22 @@ object AlertsLogic {
         if (snap == null) return emptyMap()
         return communities.associate { c -> c.id to visible(snap, c.id, hidden).maxByOrNull { it.severity.ordinal }?.severity }
     }
+
+    /** Provincias de una comunidad (solo si tiene varias) con sus avisos visibles; con avisos primero, más graves arriba. */
+    fun provinceRows(snap: AlertsSnapshot?, hidden: Set<String>, communityId: String): List<ProvinceRow> =
+        Provinces.ofCommunity(communityId).map { p ->
+            ProvinceRow(
+                p, snap?.byProvince?.get(p.id).orEmpty().filter { typeKey(it.type) !in hidden }
+                    .sortedByDescending { it.severity.ordinal },
+            )
+        }.sortedWith(compareByDescending<ProvinceRow> { it.max?.ordinal ?: -1 }.thenBy { it.province.name })
+
+    /** Alertas por provincia para el mapa (id de grupo «PROV:COM/Provincia»); solo de la comunidad indicada. */
+    fun provinceMapAlerts(snap: AlertsSnapshot?, communityId: String?): List<MapAlert> =
+        if (snap == null || communityId == null) emptyList()
+        else Provinces.ofCommunity(communityId).flatMap { p ->
+            snap.byProvince[p.id].orEmpty().map { MapAlert("PROV:" + p.id, it.type.name, it.severity, null, null) }
+        }
 
     /** Alertas para el mapa con tipo, severidad y punto del fenómeno (mar para el oleaje). */
     fun mapAlerts(snap: AlertsSnapshot?): List<MapAlert> =

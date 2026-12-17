@@ -78,8 +78,9 @@ internal class AlertGlyphsOverlay : Overlay(), PointAvoider {
             if (a.first > bb.latNorth || a.first < bb.latSouth || a.second > bb.lonEast || a.second < bb.lonWest) continue
             gp.setCoords(a.first, a.second); proj.toPixels(gp, pt)
             val ax = pt.x.toFloat(); val ay = pt.y.toFloat()
-            if (!(loose || g.communityId == selectedId) && (ay < topSafePx + 14f * dens || ay > map.height - bottomSafePx)) continue
-            if (loose || g.communityId == selectedId) {
+            val spread = loose || g.communityId == selectedId || g.communityId.startsWith("PROV:")
+            if (!spread && (ay < topSafePx + 14f * dens || ay > map.height - bottomSafePx)) continue
+            if (spread) {
                 decided += Triple(g, true, ax to ay)
             } else {
                 // Píldora: probar posiciones alternativas cercanas si choca con otra.

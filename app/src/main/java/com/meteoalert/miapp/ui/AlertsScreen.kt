@@ -185,6 +185,7 @@ fun AlertsScreen(
                 row, expanded, followed = state.followedId == row.community.id,
                 onClick = { onSelect(if (expanded) null else row.community.id) },
                 onFollow = { onFollow(row.community.id, it) }, onViewOnMap = { onViewOnMap(row.community.id) },
+                provinces = if (expanded) AlertsLogic.provinceRows(snap, hidden, row.community.id) else emptyList(),
                 modifier = hPad.animateItem().enter(i),
             )
         }
@@ -360,6 +361,7 @@ private fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier)
 fun CommunityCard(
     row: CommunityRow, expanded: Boolean, followed: Boolean,
     onClick: () -> Unit, onFollow: (Boolean) -> Unit, onViewOnMap: () -> Unit, modifier: Modifier = Modifier,
+    provinces: List<ProvinceRow> = emptyList(),
 ) {
     val max = row.maxSeverity
     val worst = row.alerts.firstOrNull()
@@ -405,6 +407,8 @@ fun CommunityCard(
                 AnimatedVisibility(expanded, enter = expandVertically(tween(260)) + fadeIn(), exit = shrinkVertically(tween(200)) + fadeOut()) {
                     Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 10.dp)) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        ProvinceSection(provinces)
+                        if (provinces.isNotEmpty()) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         if (row.alerts.isEmpty()) {
                             Text(
                                 stringResource(R.string.no_alerts_48), Modifier.padding(vertical = 12.dp),

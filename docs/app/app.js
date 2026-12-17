@@ -94,14 +94,17 @@ function drawPins() {
     add(la, lo, `<div class="ma-pin ma-sea ${sevCls[a.sev]}" title="${typeLabel(a)}">${glyph(normType(a.type), 20)}</div>`, 30, 30, a, a.sev * 100)));
   // Tierra: por comunidad, sin duplicados (tipo normalizado + punto), severidad desc y orden de leyenda
   const groups = new Map();
-  vis.filter((a) => !isMarine(a)).forEach((a) => groups.set(a.comm.id, [...(groups.get(a.comm.id) || []), a]));
+  // Con una comunidad elegida se ven sus provincias en lugar de su pin unico (el mapa general no se satura).
+  const provVis = selected ? provAlerts.filter((a) => a.comm.id === selected && !hiddenTypes.has(normType(a.type))) : [];
+  vis.filter((a) => !isMarine(a) && !(provVis.length && a.comm.id === selected)).forEach((a) => groups.set(a.comm.id, [...(groups.get(a.comm.id) || []), a]));
+  provVis.forEach((a) => groups.set('P:' + a.prov.id, [...(groups.get('P:' + a.prov.id) || []), a]));
   const ordered = [...groups.values()].map((items) => {
     const seen = new Set();
     return items.filter((a) => { const k = normType(a.type) + '|' + a.lat + '|' + a.lon; if (seen.has(k)) return false; seen.add(k); return true; })
       .sort((x, y) => y.sev - x.sev || iconOrder(x.type) - iconOrder(y.type));
   }).sort((x, y) => x[0].sev - y[0].sev || x.length - y.length); // lo grave se dibuja encima
   ordered.forEach((items) => {
-    const c = items[0].comm;
+    const c = items[0].prov || items[0].comm;
     if (loose) {
       items.forEach((a, i) => {
         const off = (i - (items.length - 1) / 2) * 34; // fila horizontal como en Android
@@ -194,6 +197,7 @@ $('#chkRadar').onchange = (e) => {
 function status(t) { const s = $('#mapStatus'); s.textContent = t; s.classList.toggle('show', !!t); }
 
 // ---------- Datos (Open-Meteo + MeteoAlarm; ver feeds.js / rules.js: port de la capa data/ de Android) ----------
+let provAlerts = [], provList = [];
 const flatten = (by) => COMM.flatMap((c) => (by[c.id] || []).map((a) => ({ ...a, comm: c })));
 const CACHE_KEY = 'ma-alerts2', TTL = 20 * 60_000;
 let officialOk = false, loaded = false, retryTimer = null;
@@ -202,13 +206,13 @@ async function loadAlerts() {
   localStorage.removeItem('ma-alerts'); // formato antiguo (reglas simplificadas)
   let cache = null;
   try { cache = JSON.parse(localStorage.getItem(CACHE_KEY)); } catch {}
-  if (cache && cache.v !== 2) cache = null;
+  if (cache && cache.v !== 3) cache = null;
   // Caché fresca (20 min): no se vuelve a pedir, para no agotar el límite gratuito de Open-Meteo.
   if (cache && (Date.now() - cache.t < TTL * budget.ttlFactor() || budget.exhausted())) { show(cache); status(''); return; }
   status('Cargando alertas…');
   try {
     const r = await fetchAll();
-    const snap = { v: 2, t: Date.now(), by: r.byCommunity, official: r.official };
+    const snap = { v: 3, t: Date.now(), by: r.byCommunity, official: r.official, prov: r.byProvince, provList: r.provinces };
     try { localStorage.setItem(CACHE_KEY, JSON.stringify(snap)); } catch {}
     show(snap); status('');
   } catch (e) {
@@ -218,7 +222,10 @@ async function loadAlerts() {
     retryTimer = setTimeout(loadAlerts, limit ? 60_000 : 30_000);
   }
 }
-function show(snap) { alerts = flatten(snap.by); officialOk = !!snap.official; loaded = true; drawPins(); renderChips(); renderList(); }
+function show(snap) {
+  provList = snap.provList || [];
+  provAlerts = Object.entries(snap.prov || {}).flatMap(([id, l]) => { const p = provList.find((x) => x.id === id); return p ? l.map((a) => ({ ...a, comm: byId(p.community), prov: p })) : []; });
+  alerts = flatten(snap.by); officialOk = !!snap.official; loaded = true; drawPins(); renderChips(); renderList(); }
 
 // ---------- Lista ----------
 const fmtT = (t) => new Date(t).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -236,6 +243,17 @@ function renderChips() {
   }));
 }
 const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+function provBlock(rows) {
+  const ids = new Set(rows.map((a) => a.comm.id));
+  let cid = ids.size === 1 ? [...ids][0] : '';
+  if (!cid && query) { const m = COMM.filter((c) => norm(c.name) === norm(query)); if (m.length === 1) cid = m[0].id; }
+  const ps = cid ? provList.filter((p) => p.community === cid) : [];
+  if (!ps.length) return '';
+  const items = ps.map((p) => ({ p, l: provAlerts.filter((a) => a.prov.id === p.id && !hiddenTypes.has(normType(a.type))).sort((x, y) => y.sev - x.sev) }))
+    .sort((a, b) => (b.l[0] ? b.l[0].sev : 0) - (a.l[0] ? a.l[0].sev : 0) || a.p.name.localeCompare(b.p.name, 'es'));
+  const n = items.filter((i) => i.l.length).length;
+  return `<details class="card prov"><summary>Por provincia · ${n ? `${n} de ${items.length} con avisos` : 'sin avisos en ninguna'}</summary>${items.map(({ p, l }) => `<div class="prov-row"><b>${p.name}</b>${l.length ? l.map((a) => `<div>${glyph(normType(a.type), 16)} ${typeLabel(a)} <span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span><div class="muted">${a.summary}</div></div>`).join('') : '<div class="muted">Sin avisos</div>'}</div>`).join('')}</details>`;
+}
 function renderList() {
   const list = visible().filter((a) => !query || norm(a.comm.name).includes(norm(query)));
   // Orden de AlertsLogic.rows: comunidades por gravedad, nº de avisos y nombre; dentro, severidad y hora de inicio
@@ -245,12 +263,12 @@ function renderList() {
   const n = alerts.length;
   const bd = $('#badge'); bd.hidden = !n; bd.textContent = n;
   $('#sum').textContent = n ? `${list.length} de ${n} avisos (previsión 48 h${officialOk ? ' + avisos oficiales AEMET' : '; avisos oficiales no disponibles ahora'})` : loaded ? 'Sin avisos activos 🌤️' : 'Cargando…';
-  $('#list').innerHTML = rows.length ? rows.map((a) => `<div class="card alert ${sevCls[a.sev]}"><div class="ico ${sevCls[a.sev]}">${glyph(normType(a.type), 22)}</div><div class="body">
+  $('#list').innerHTML = provBlock(rows) + (rows.length ? rows.map((a) => `<div class="card alert ${sevCls[a.sev]}"><div class="ico ${sevCls[a.sev]}">${glyph(normType(a.type), 22)}</div><div class="body">
     <h3>${typeLabel(a)}<span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span><span class="src">${a.source === 'OFFICIAL' ? 'Oficial AEMET' : 'Previsión'}</span></h3><div>${a.comm.name} · ${a.summary}</div>
     ${a.roadNote ? `<div class="muted">${a.roadNote}</div>` : ''}<div class="muted">${fmtT(a.start)} – ${fmtT(a.end)}</div>
     <details><summary>Qué hacer</summary><ul>${(ADVICE[a.type] || []).map((x) => `<li>${x}</li>`).join('')}</ul></details>
     <div class="actions"><button class="btn" data-map="${alerts.indexOf(a)}">Ver en mapa</button><button class="btn ghost" data-com="${a.comm.id}">Ver avisos</button></div></div></div>`).join('')
-    : '<p class="muted">No hay alertas con estos filtros. 🌤️</p>';
+    : '<p class="muted">No hay alertas con estos filtros. 🌤️</p>');
   $('#list').querySelectorAll('[data-map]').forEach((b) => (b.onclick = () => {
     const a = alerts[+b.dataset.map], [la, lo] = posOf(a); showTab('mapa'); selected = a.comm.id; sel.value = a.comm.id; ccaaLayer && ccaaLayer.setStyle(ccaaStyle); drawPins();
     setTimeout(() => map.flyTo([la, lo], 8), 100);

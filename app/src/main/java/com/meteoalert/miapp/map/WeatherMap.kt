@@ -245,6 +245,8 @@ fun WeatherMap(
     onAlertClick: (CommunityAlert) -> Unit = {},
     /** Alertas por tipo con icono (sustituyen al pin «!» de severidad máxima; vacío = pines antiguos). */
     mapAlerts: List<MapAlert> = emptyList(),
+    /** Avisos por provincia de la comunidad seleccionada (grupos «PROV:…»): sustituyen al pin de la comunidad. */
+    provinceAlerts: List<MapAlert> = emptyList(),
     /** Tipos ocultos (claves normalizadas de [AlertIcons.normalize]). */
     hiddenAlertTypes: Set<String> = emptySet(),
     /** Espacio reservado arriba (barra de estado + controles) para el botón de ubicación. */
@@ -359,11 +361,14 @@ fun WeatherMap(
     val resolvedAlerts = remember(mapAlerts, shapes) { MarineAlerts.resolve(mapAlerts, shapes) }
     val alertsNow by rememberUpdatedState(alerts)
     val onAlertClickNow by rememberUpdatedState(onAlertClick)
-    LaunchedEffect(resolvedAlerts, hiddenAlertTypes, showAlerts, selectedCommunityId, shapes, topControlsPx, barPx, bottomInset) {
-        val (land, sea) = AlertGrouping.split(resolvedAlerts, hiddenAlertTypes)
+    LaunchedEffect(resolvedAlerts, provinceAlerts, hiddenAlertTypes, showAlerts, selectedCommunityId, shapes, topControlsPx, barPx, bottomInset) {
+        val (land0, sea) = AlertGrouping.split(resolvedAlerts, hiddenAlertTypes)
+        val prov = AlertGrouping.group(provinceAlerts, hiddenAlertTypes)
+        // Con una comunidad seleccionada se ven sus provincias en lugar de su pin único (el mapa general no se satura).
+        val land = if (prov.isEmpty()) land0 else land0.filter { it.communityId != selectedCommunityId } + prov
         glyphOverlay.groups = if (showAlerts) land else emptyList()
         glyphOverlay.marine = if (showAlerts) sea else emptyList()
-        glyphOverlay.anchors = com.meteoalert.miapp.data.Communities.all.associate { c ->
+        glyphOverlay.anchors = com.meteoalert.miapp.data.Provinces.all.associate { "PROV:" + it.id to (it.lat to it.lon) } + com.meteoalert.miapp.data.Communities.all.associate { c ->
             val sh = shapes?.firstOrNull { it.id == c.id }
             val p = if (sh == null || sh.contains(c.lat, c.lon)) c.lat to c.lon else sh.bounds.centerLat to sh.bounds.centerLon
             c.id to p
@@ -373,7 +378,7 @@ fun WeatherMap(
         glyphOverlay.bottomSafePx = bottomNow
         glyphOverlay.onTap = { id ->
             val a = alertsNow.firstOrNull { it.id == id }
-            if (a != null) onAlertClickNow(a) else onCommunitySelectedNow(id)
+            if (id.startsWith("PROV:")) Unit else if (a != null) onAlertClickNow(a) else onCommunitySelectedNow(id)
         }
         tempOverlay.avoid = if (useGlyphs) glyphOverlay else alertOverlay
         map.invalidate()

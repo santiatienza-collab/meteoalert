@@ -94,6 +94,7 @@ fun MapScreen(
             severity[c.id]?.let { CommunityAlert(c.id, c.name, c.lat, c.lon, it) }
         }
     }
+    val provinceAlerts = remember(snap, state.selectedId, demo) { if (demo) emptyList() else AlertsLogic.provinceMapAlerts(snap, state.selectedId) }
     val counts = remember(mapAlerts) { AlertGrouping.counts(mapAlerts) }
     val temps = remember(state.temps) { state.temps.map { TempMarker(it.lat, it.lon, it.celsius) } }
     var barHeight by remember { mutableStateOf(0.dp) }
@@ -107,7 +108,7 @@ fun MapScreen(
             modifier = Modifier.fillMaxSize(),
             temps = temps, alerts = markers,
             showTemps = state.showTemps, showAlerts = state.showAlerts, showRadar = state.showRadar && active,
-            onAlertClick = { onSelect(it.id) }, mapAlerts = mapAlerts, hiddenAlertTypes = hidden,
+            onAlertClick = { onSelect(it.id) }, mapAlerts = mapAlerts, provinceAlerts = provinceAlerts, hiddenAlertTypes = hidden,
             selectedCommunityId = state.selectedId, severityByCommunity = severity, onCommunitySelected = onSelect,
             topControlsHeight = controlsHeight, extraBottomInset = if (state.selectedId != null) 150.dp else 0.dp,
             topInset = topPad + titleRowH + 6.dp, bottomInset = bottomInset, onBarHeight = { barHeight = it },
@@ -171,7 +172,7 @@ fun MapScreen(
                 if (sel != null) last.value = sel
                 last.value?.let { c ->
                     val row = remember(snap, c.id, hidden) { AlertsLogic.rows(snap, hidden, c.id).firstOrNull() }
-                    CommunitySheet(c.name, row, onClose = { onSelect(null) }, onOpenAlerts = { onOpenAlerts(c.id) })
+                    CommunitySheet(c.name, row, AlertsLogic.provinceRows(snap, hidden, c.id), onClose = { onSelect(null) }, onOpenAlerts = { onOpenAlerts(c.id) })
                 }
             }
         }
@@ -190,7 +191,7 @@ private fun Glass(modifier: Modifier = Modifier, content: @Composable () -> Unit
 /** Hoja inferior pequeña y arrastrable: arriba = ampliar, abajo = reducir / cerrar. Siempre con «Ver avisos». */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CommunitySheet(name: String, row: CommunityRow?, onClose: () -> Unit, onOpenAlerts: () -> Unit) {
+private fun CommunitySheet(name: String, row: CommunityRow?, provinces: List<ProvinceRow>, onClose: () -> Unit, onOpenAlerts: () -> Unit) {
     var expanded by remember(name) { mutableStateOf(false) }
     var drag by remember { mutableFloatStateOf(0f) }
     val worst = row?.alerts?.firstOrNull()
@@ -237,6 +238,16 @@ private fun CommunitySheet(name: String, row: CommunityRow?, onClose: () -> Unit
                             Text(" ${it.label}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+                }
+            }
+            val withAlerts = provinces.filter { it.alerts.isNotEmpty() }
+            if (expanded && withAlerts.isNotEmpty()) Column(Modifier.padding(end = 12.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Por provincia", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                withAlerts.forEach { r ->
+                    Text(
+                        r.province.name + ": " + r.alerts.joinToString(", ") { it.type.label + " (" + it.severity.label + ")" },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
             Button(onOpenAlerts, Modifier.padding(end = 12.dp, top = 10.dp).fillMaxWidth().heightIn(min = 48.dp)) {

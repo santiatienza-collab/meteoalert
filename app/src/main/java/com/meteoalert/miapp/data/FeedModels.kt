@@ -28,6 +28,8 @@ data class AlertsSnapshot(
     val fetchedAtMs: Long,
     /** true si los avisos OFICIALES (AEMET/MeteoAlarm) se obtuvieron en esta captura. */
     val officialAvailable: Boolean = false,
+    /** Avisos calculados por provincia (id «COM/Provincia»), solo en comunidades con varias provincias. */
+    val byProvince: Map<String, List<WeatherAlert>> = emptyMap(),
 ) {
     /** Edad de los datos en ms (para "actualizado hace X"). */
     fun ageMs(nowMs: Long = System.currentTimeMillis()): Long = (nowMs - fetchedAtMs).coerceAtLeast(0)
@@ -47,4 +49,7 @@ sealed class AlertsResult {
 }
 
 /** Resultado de una fuente: alertas por comunidad + si incluye avisos oficiales. */
-data class FeedResult(val byCommunity: Map<String, List<WeatherAlert>>, val officialAvailable: Boolean = false)
+data class FeedResult(
+    val byCommunity: Map<String, List<WeatherAlert>>, val officialAvailable: Boolean = false,
+    val byProvince: Map<String, List<WeatherAlert>> = emptyMap(),
+)

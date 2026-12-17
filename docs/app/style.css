@@ -113,3 +113,5 @@ h3{margin:0 0 6px}
 .fc-days{padding-top:10px}
 
 .lc-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.lc p{margin:6px 0}.lc-row{margin-top:8px}.lc-btn{background:none;border:0;color:var(--sky);font:inherit;cursor:pointer;padding:4px 0}.lc-main{background:var(--sky);color:#06203a;border-radius:20px;padding:10px 18px;font-weight:600}
+
+.prov summary{cursor:pointer;font-weight:600}.prov-row{padding:8px 0;border-top:1px solid var(--line)}.prov-row:first-of-type{margin-top:8px}

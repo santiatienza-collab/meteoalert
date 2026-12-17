@@ -18,30 +18,43 @@ object AlertsJson {
         put("v", VERSION)
         put("fetchedAtMs", s.fetchedAtMs)
         put("official", s.officialAvailable)
-        put("alerts", JSONObject().also { m ->
-            s.byCommunity.forEach { (id, list) ->
-                m.put(id, JSONArray().also { a ->
-                    list.forEach { w ->
-                        a.put(JSONObject().apply {
-                            put("type", w.type.name); put("sev", w.severity.name); put("detail", w.detail)
-                            put("when", w.whenIso); put("start", w.startIso); put("end", w.endIso)
-                            put("source", w.source.name); put("summary", w.summary)
-                            put("zones", JSONArray(w.zones))
-                            w.roadNote?.let { put("road", it) }
-                            w.lat?.let { put("lat", it) }; w.lon?.let { put("lon", it) }
-                        })
-                    }
-                })
-            }
-        })
+        put("alerts", mapToJson(s.byCommunity))
+        put("provinces", mapToJson(s.byProvince))
     }.toString()
+
+    private fun mapToJson(map: Map<String, List<WeatherAlert>>) = JSONObject().also { m ->
+        map.forEach { (id, list) ->
+            m.put(id, JSONArray().also { a ->
+                list.forEach { w ->
+                    a.put(JSONObject().apply {
+                        put("type", w.type.name); put("sev", w.severity.name); put("detail", w.detail)
+                        put("when", w.whenIso); put("start", w.startIso); put("end", w.endIso)
+                        put("source", w.source.name); put("summary", w.summary)
+                        put("zones", JSONArray(w.zones))
+                        w.roadNote?.let { put("road", it) }
+                        w.lat?.let { put("lat", it) }; w.lon?.let { put("lon", it) }
+                        w.place?.let { put("place", it) }
+                    })
+                }
+            })
+        }
+    }
 
     /** null si el contenido está corrupto o es de otra versión (se ignora la caché, no se rompe la app). */
     fun fromJson(text: String): AlertsSnapshot? = try {
         val o = JSONObject(text)
         if (o.optInt("v") != VERSION) null else {
-            val m = o.getJSONObject("alerts")
-            val map = m.keys().asSequence().associateWith { id ->
+            AlertsSnapshot(
+                mapFromJson(o.getJSONObject("alerts")), o.getLong("fetchedAtMs"), o.optBoolean("official"),
+                o.optJSONObject("provinces")?.let { mapFromJson(it) } ?: emptyMap(),
+            )
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun mapFromJson(m: JSONObject): Map<String, List<WeatherAlert>> =
+        m.keys().asSequence().associateWith { id ->
                 val a = m.getJSONArray(id)
                 (0 until a.length()).mapNotNull { i ->
                     val w = a.getJSONObject(i)
@@ -57,15 +70,11 @@ object AlertsJson {
                             z?.let { zz -> List(zz.length()) { zz.optString(it) } } ?: emptyList(),
                             if (w.has("road")) w.optString("road") else null,
                             if (w.has("lat")) w.optDouble("lat") else null, if (w.has("lon")) w.optDouble("lon") else null,
+                            if (w.has("place")) w.optString("place") else null,
                         )
                     }
                 }
-            }
-            AlertsSnapshot(map, o.getLong("fetchedAtMs"), o.optBoolean("official"))
         }
-    } catch (e: Exception) {
-        null
-    }
 }
 
 /** Archivo JSON (p. ej. File(context.cacheDir, "alerts.json")). Escritura atómica (tmp + rename). */

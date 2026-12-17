@@ -60,6 +60,6 @@ class MergedAlertsFeed(
         val f = try { forecast.fetchAlerts(communities) } catch (e: Exception) { forecastError = e; null }
         val o = try { official?.fetchAlerts(communities) } catch (e: Exception) { null }
         if (f == null && o == null) throw forecastError!!
-        return FeedResult(AlertMerger.merge(f.orEmpty(), o), officialAvailable = o != null)
+        return FeedResult(AlertMerger.merge(f.orEmpty(), o), officialAvailable = o != null, byProvince = if (f != null) forecast.lastProvinces else emptyMap())
     }
 }

@@ -4,6 +4,9 @@ package com.meteoalert.miapp.data
 interface AlertsFeed {
     fun fetchAlerts(communities: List<Community>): Map<String, List<WeatherAlert>>
 
+    /** Avisos por provincia de la última captura (vacío si la fuente no los calcula). */
+    val lastProvinces: Map<String, List<WeatherAlert>> get() = emptyMap()
+
     /** Igual que [fetchAlerts] pero indicando si incluye avisos oficiales. */
     fun fetch(communities: List<Community>): FeedResult = FeedResult(fetchAlerts(communities))
 }
@@ -16,6 +19,9 @@ class OpenMeteoAlertsFeed(
     private val zones: List<Zone> = Zones.all,
     private val budget: () -> RequestBudget? = { RequestBudget.shared },
 ) : AlertsFeed {
+    @Volatile override var lastProvinces: Map<String, List<WeatherAlert>> = emptyMap()
+        private set
+
     private fun get(url: String, cost: Int): String {
         budget()?.acquire(cost)
         return try { withRetry(sleep = sleep) { http.get(url) }.also { budget()?.record(cost) } }
@@ -41,6 +47,7 @@ class OpenMeteoAlertsFeed(
         if (data.size != points.size) {
             throw FeedException(FeedError.Parse("${data.size} puntos, esperados ${points.size}"))
         }
+        lastProvinces = if (single) emptyMap() else provinceAlerts(pts, data)
         if (single) return communities.indices.associate { i -> communities[i].id to AlertRules.evaluate(data[i]) }
         return communities.associate { c ->
             val found = pts.indices.filter { pts[it].community == c.id }
@@ -54,6 +61,20 @@ class OpenMeteoAlertsFeed(
             }.sortedByDescending { it.severity.ordinal }
         }
     }
+}
+
+/** Peor aviso de cada tipo por provincia (comunidades con varias). Sin oleaje (es de la costa); el rojo calculado se limita a naranja. */
+internal fun provinceAlerts(pts: List<Zone>, data: List<HourlyData>): Map<String, List<WeatherAlert>> {
+    val ids = pts.map { it.provinceId }
+    return Provinces.all.associate { p ->
+        val idx = ids.indices.filter { ids[it] == p.id }
+        val all = idx.flatMap { i -> AlertRules.evaluate(data[i]).filter { it.type != AlertType.WAVES } }
+        p.id to all.groupBy { it.type }.values.map { g ->
+            g.maxWith(compareBy<WeatherAlert> { it.severity.ordinal }.thenBy { it.endIso })
+        }.map {
+            if (it.severity == Severity.RED && it.type != AlertType.UV) it.copy(severity = Severity.ORANGE) else it
+        }.sortedByDescending { it.severity.ordinal }
+    }.filterValues { it.isNotEmpty() }
 }
 
 /** Alertas de todas las comunidades con caché en memoria (TTL) y fallback offline. */
@@ -90,7 +111,7 @@ class AlertsRepository(
         if (!force && c != null && age < ttlMs * (b?.ttlFactor() ?: 1)) return AlertsResult.Success(c, fromCache = true)
         return try {
             val r = feed.fetch(communities)
-            val snap = AlertsSnapshot(r.byCommunity, clock(), r.officialAvailable)
+            val snap = AlertsSnapshot(r.byCommunity, clock(), r.officialAvailable, r.byProvince)
             cache = snap
             runCatching { store?.save(snap) }
             AlertsResult.Success(snap, fromCache = false)

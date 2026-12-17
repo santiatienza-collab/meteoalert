@@ -340,7 +340,37 @@ async function loadZones() {
 }
 
 /** Evalua cada punto (zona) y deja, por comunidad, un aviso por tipo: el mas grave (empate: el que dura mas), con la zona. */
+/** Provincias (solo en comunidades con varias): punto = primera zona listada (la capital). */
+export function provincesOf(zones) {
+  const by = new Map();
+  for (const z of zones) { const k = z.community; if (!by.has(k)) by.set(k, new Map()); const m = by.get(k); if (!m.has(z.province)) m.set(z.province, z); }
+  return [...by].filter(([, m]) => m.size > 1).flatMap(([c, m]) => [...m].map(([name, z]) => ({ id: c + '/' + name, name, community: c, lat: z.lat, lon: z.lon })));
+}
+
+/** Peor aviso de cada tipo por provincia, sin oleaje; el rojo calculado se limita a naranja (como AlertsRepository.provinceAlerts). */
+function provinceAlerts(zones, data) {
+  const out = {};
+  for (const p of provincesOf(zones)) {
+    const groups = new Map();
+    zones.forEach((z, i) => {
+      if (z.community !== p.community || z.province !== p.name) return;
+      for (const a of evaluate(data[i])) {
+        if (a.type === 'WAVES') continue;
+        const g = groups.get(a.type);
+        if (!g || a.sev > g.sev || (a.sev === g.sev && String(a.end) > String(g.end))) groups.set(a.type, a);
+      }
+    });
+    const l = [...groups.values()].map((a) => (a.sev === 3 && a.type !== 'UV' ? { ...a, sev: 2 } : a)).sort((x, y) => y.sev - x.sev);
+    if (l.length) out[p.id] = l;
+  }
+  return out;
+}
+
 export function zoneAlerts(forecastBody, marineBody, airBody, zones, airIndex = null) {
+  return zoneAll(forecastBody, marineBody, airBody, zones, airIndex).byCommunity;
+}
+
+export function zoneAll(forecastBody, marineBody, airBody, zones, airIndex = null) {
   const points = zones.map((z) => ({ id: z.community, name: z.name, lat: z.lat, lon: z.lon }));
   const data = assemble(forecastBody, marineBody, airBody, points, airIndex);
   if (data.length !== points.length) throw Object.assign(new Error(`${data.length} puntos, esperados ${points.length}`), { parse: true });
@@ -357,7 +387,7 @@ export function zoneAlerts(forecastBody, marineBody, airBody, zones, airIndex = 
     }
     res[id] = [...groups.values()].sort((x, y) => y.sev - x.sev);
   }
-  return res;
+  return { byCommunity: res, byProvince: provinceAlerts(zones, data) };
 }
 
 /** MergedAlertsFeed (prevision Open-Meteo + oficial MeteoAlarm). Lanza el error de la prevision si fallan ambas. */
@@ -369,11 +399,12 @@ export async function fetchAll(nowMs = Date.now()) {
   const fc = (async () => {
     const base = await getText(forecastUrl(pts), 3, pts.length);
     const [marine, air] = await Promise.all([getText(marineUrl(), 3, SEA_FLAT.length).catch(() => null), getText(airUrl(airComm), 3, airComm.length).catch(() => null)]);
-    return zones.length ? zoneAlerts(base, marine, air, zones, airIndex) : forecastAlerts(base, marine, air);
+    return zones.length ? zoneAll(base, marine, air, zones, airIndex) : { byCommunity: forecastAlerts(base, marine, air), byProvince: {} };
   })();
   const of = officialBody().then((b) => officialAlerts(b, nowMs));
   const [f, o] = await Promise.allSettled([fc, of]);
   if (f.status === 'rejected' && o.status === 'rejected') throw f.reason;
   const official = o.status === 'fulfilled' ? o.value : null;
-  return { byCommunity: merge(f.status === 'fulfilled' ? f.value : {}, official), official: official !== null };
+  return { byCommunity: merge(f.status === 'fulfilled' ? f.value.byCommunity : {}, official), official: official !== null,
+    byProvince: f.status === 'fulfilled' ? f.value.byProvince : {}, provinces: provincesOf(zones) };
 }
