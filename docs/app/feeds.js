@@ -165,6 +165,10 @@ const ZONES = [[70, 98, 'AND'], [851, 858, 'AND'], [99, 107, 'ARA'], [108, 112, 
   [867, 870, 'CAT'], [890, 890, 'CAT'], [194, 201, 'EXT'], [202, 217, 'GAL'], [845, 850, 'GAL'], [218, 220, 'MAD'], [221, 225, 'MUR'],
   [859, 860, 'MUR'], [226, 229, 'NAV'], [230, 236, 'PVA'], [840, 841, 'PVA'], [237, 238, 'RIO'], [239, 249, 'VAL'], [861, 866, 'VAL'],
   [250, 250, 'CEU'], [871, 871, 'CEU'], [251, 251, 'MEL'], [872, 872, 'MEL']];
+const EMMA_PROV = Object.fromEntries('70:AND/Almería,71:AND/Almería,72:AND/Almería,73:AND/Almería,74:AND/Cádiz,75:AND/Cádiz,76:AND/Cádiz,77:AND/Cádiz,78:AND/Córdoba,79:AND/Córdoba,80:AND/Córdoba,81:AND/Granada,82:AND/Granada,83:AND/Granada,84:AND/Granada,85:AND/Huelva,86:AND/Huelva,87:AND/Huelva,88:AND/Jaén,89:AND/Jaén,90:AND/Jaén,91:AND/Jaén,92:AND/Málaga,93:AND/Málaga,94:AND/Málaga,95:AND/Málaga,96:AND/Sevilla,97:AND/Sevilla,98:AND/Sevilla,99:ARA/Huesca,100:ARA/Huesca,101:ARA/Huesca,102:ARA/Teruel,103:ARA/Teruel,104:ARA/Teruel,105:ARA/Zaragoza,106:ARA/Zaragoza,107:ARA/Zaragoza,120:CAN/Las Palmas,121:CAN/Las Palmas,122:CAN/Las Palmas,123:CAN/Las Palmas,124:CAN/Las Palmas,125:CAN/Santa Cruz de Tenerife,126:CAN/Santa Cruz de Tenerife,127:CAN/Santa Cruz de Tenerife,128:CAN/Santa Cruz de Tenerife,129:CAN/Santa Cruz de Tenerife,130:CAN/Santa Cruz de Tenerife,131:CAN/Santa Cruz de Tenerife,132:CAN/Santa Cruz de Tenerife,137:CYL/Ávila,138:CYL/Ávila,139:CYL/Ávila,140:CYL/Burgos,141:CYL/Burgos,142:CYL/Burgos,143:CYL/Burgos,144:CYL/Burgos,145:CYL/León,146:CYL/León,147:CYL/León,148:CYL/Palencia,149:CYL/Palencia,150:CYL/Salamanca,151:CYL/Salamanca,152:CYL/Salamanca,153:CYL/Segovia,154:CYL/Segovia,155:CYL/Soria,156:CYL/Soria,157:CYL/Soria,158:CYL/Valladolid,159:CYL/Zamora,160:CYL/Zamora,161:CLM/Albacete,162:CLM/Albacete,163:CLM/Albacete,164:CLM/Ciudad Real,165:CLM/Ciudad Real,166:CLM/Ciudad Real,167:CLM/Ciudad Real,168:CLM/Cuenca,169:CLM/Cuenca,170:CLM/Cuenca,171:CLM/Guadalajara,172:CLM/Guadalajara,173:CLM/Guadalajara,174:CLM/Toledo,175:CLM/Toledo,176:CLM/Toledo,177:CLM/Toledo,178:CAT/Barcelona,179:CAT/Barcelona,180:CAT/Barcelona,181:CAT/Barcelona,182:CAT/Girona,183:CAT/Girona,184:CAT/Girona,185:CAT/Girona,186:CAT/Lleida,187:CAT/Lleida,188:CAT/Lleida,189:CAT/Tarragona,190:CAT/Tarragona,191:CAT/Tarragona,192:CAT/Tarragona,193:CAT/Tarragona,194:EXT/Badajoz,195:EXT/Badajoz,196:EXT/Badajoz,197:EXT/Badajoz,198:EXT/Cáceres,199:EXT/Cáceres,200:EXT/Cáceres,201:EXT/Cáceres,202:GAL/A Coruña,203:GAL/A Coruña,204:GAL/A Coruña,205:GAL/A Coruña,206:GAL/Lugo,207:GAL/Lugo,208:GAL/Lugo,209:GAL/Lugo,210:GAL/Ourense,211:GAL/Ourense,212:GAL/Ourense,213:GAL/Ourense,214:GAL/Ourense,215:GAL/Pontevedra,216:GAL/Pontevedra,217:GAL/Pontevedra,230:PVA/Bizkaia,231:PVA/Álava,232:PVA/Álava,233:PVA/Gipuzkoa,234:PVA/Gipuzkoa,235:PVA/Bizkaia,236:PVA/Bizkaia,239:VAL/Alicante,240:VAL/Alicante,241:VAL/Alicante,242:VAL/Castellón,243:VAL/Castellón,244:VAL/Castellón,245:VAL/Castellón,246:VAL/Valencia,247:VAL/Valencia,248:VAL/Valencia,249:VAL/Valencia,840:PVA/Gipuzkoa,841:PVA/Bizkaia,845:GAL/Lugo,846:GAL/A Coruña,847:GAL/A Coruña,848:GAL/A Coruña,849:GAL/Pontevedra,850:GAL/Pontevedra,851:AND/Huelva,852:AND/Cádiz,853:AND/Cádiz,854:AND/Málaga,855:AND/Málaga,856:AND/Granada,857:AND/Almería,858:AND/Almería,861:VAL/Alicante,862:VAL/Alicante,863:VAL/Valencia,864:VAL/Valencia,865:VAL/Castellón,866:VAL/Castellón,867:CAT/Tarragona,868:CAT/Tarragona,869:CAT/Barcelona,870:CAT/Girona,879:CAN/Santa Cruz de Tenerife,880:CAN/Santa Cruz de Tenerife,881:CAN/Santa Cruz de Tenerife,882:CAN/Santa Cruz de Tenerife,883:CAN/Santa Cruz de Tenerife,884:CAN/Santa Cruz de Tenerife,885:CAN/Santa Cruz de Tenerife,886:CAN/Las Palmas,887:CAN/Las Palmas,888:CAN/Las Palmas,889:CAN/Las Palmas,890:CAT/Girona'.split(',').map((e) => [+e.split(':')[0], e.slice(e.indexOf(':') + 1)]));
+/** "ES092" -> "AND/Málaga" (id de provincia); null en comunidades de una sola provincia o zona desconocida. */
+export const provinceOfCode = (emma) => EMMA_PROV[parseInt(String(emma).replace(/^ES/, ''), 10)] || null;
+
 export function communityOf(emma) {
   if (!/^(ES)?\d+$/.test(String(emma))) return null;
   const n = parseInt(String(emma).replace(/^ES/, ''), 10);
@@ -269,6 +273,40 @@ export function officialAlerts(body, nowMs, communities = COMM) {
       return makeOfficial(tz, type, sel, [...new Set(sel.flatMap((x) => x.zones))].sort(), type === 'WAVES' ? seaFallback(c.id) : null);
     });
     res[c.id] = bySevDesc(others.concat(perZone));
+  }
+  return res;
+}
+
+/** Avisos oficiales por PROVINCIA (sin oleaje): cada aviso cuenta en las provincias cuyas zonas AEMET afecta. */
+export function officialProvinceAlerts(body, nowMs) {
+  const byProv = new Map();
+  for (const w of parseMeteoAlarm(body, nowMs)) {
+    if (w.type === 'WAVES') continue;
+    const per = new Map();
+    for (const [code, desc] of w.areas) { const p = provinceOfCode(code); if (p) per.set(p, [...(per.get(p) || []), desc]); }
+    for (const [p, zs] of per) byProv.set(p, [...(byProv.get(p) || []), [w, zs]]);
+  }
+  const res = {};
+  for (const [id, ents] of byProv) {
+    const cid = id.split('/')[0], tz = cid === 'CAN' ? 'Atlantic/Canary' : 'Europe/Madrid';
+    const list = [...groupBy(ents, (e) => e[0].type).entries()].map(([type, es]) => {
+      const top = Math.max(...es.map((e) => e[0].sev)), sel = es.filter((e) => e[0].sev === top);
+      return makeOfficial(tz, type, sel.map((e) => e[0]), [...new Set(sel.flatMap((e) => e[1]))].sort(), null);
+    });
+    if (list.length) res[id] = bySevDesc(list);
+  }
+  return res;
+}
+
+/** Por provincia: manda el oficial de cada tipo; los calculados de otros tipos se conservan. official null = degradado. */
+export function mergeProvinces(forecast, official) {
+  if (!official) return forecast;
+  const res = {};
+  for (const id of new Set([...Object.keys(forecast), ...Object.keys(official)])) {
+    const o = official[id] || [], types = new Set(o.map((a) => a.type));
+    const extra = (forecast[id] || []).filter((a) => !types.has(a.type)).map((a) => ({ ...a, summary: a.summary + ' (previsión, sin aviso oficial)' }));
+    const l = o.concat(extra).sort((x, y) => y.sev - x.sev);
+    if (l.length) res[id] = l;
   }
   return res;
 }
@@ -401,10 +439,10 @@ export async function fetchAll(nowMs = Date.now()) {
     const [marine, air] = await Promise.all([getText(marineUrl(), 3, SEA_FLAT.length).catch(() => null), getText(airUrl(airComm), 3, airComm.length).catch(() => null)]);
     return zones.length ? zoneAll(base, marine, air, zones, airIndex) : { byCommunity: forecastAlerts(base, marine, air), byProvince: {} };
   })();
-  const of = officialBody().then((b) => officialAlerts(b, nowMs));
+  const of = officialBody().then((b) => ({ comm: officialAlerts(b, nowMs), prov: officialProvinceAlerts(b, nowMs) }));
   const [f, o] = await Promise.allSettled([fc, of]);
   if (f.status === 'rejected' && o.status === 'rejected') throw f.reason;
-  const official = o.status === 'fulfilled' ? o.value : null;
+  const official = o.status === 'fulfilled' ? o.value.comm : null;
   return { byCommunity: merge(f.status === 'fulfilled' ? f.value.byCommunity : {}, official), official: official !== null,
-    byProvince: f.status === 'fulfilled' ? f.value.byProvince : {}, provinces: provincesOf(zones) };
+    byProvince: mergeProvinces(f.status === 'fulfilled' ? f.value.byProvince : {}, o.status === 'fulfilled' ? o.value.prov : null), provinces: provincesOf(zones) };
 }

@@ -45,6 +45,17 @@ object AlertMerger {
     }
 }
 
+/** Por provincia: el aviso oficial de un tipo manda; los calculados de otros tipos se conservan. [official] null = degradado. */
+fun mergeProvinces(forecast: Map<String, List<WeatherAlert>>, official: Map<String, List<WeatherAlert>>?): Map<String, List<WeatherAlert>> {
+    if (official == null) return forecast
+    return (forecast.keys + official.keys).associateWith { id ->
+        val o = official[id].orEmpty()
+        val types = o.map { it.type }.toSet()
+        val extra = forecast[id].orEmpty().filter { it.type !in types }.map { it.copy(summary = it.summary + " (previsión, sin aviso oficial)") }
+        (o + extra).sortedWith(compareByDescending<WeatherAlert> { it.severity.ordinal }.thenBy { it.source.ordinal })
+    }.filterValues { it.isNotEmpty() }
+}
+
 /**
  * Combina una fuente de previsión con una oficial opcional. Si la oficial falla se sigue con la previsión;
  * si la previsión falla pero hay oficial, se devuelven solo los avisos oficiales; si fallan ambas, se lanza el error.
@@ -60,6 +71,6 @@ class MergedAlertsFeed(
         val f = try { forecast.fetchAlerts(communities) } catch (e: Exception) { forecastError = e; null }
         val o = try { official?.fetchAlerts(communities) } catch (e: Exception) { null }
         if (f == null && o == null) throw forecastError!!
-        return FeedResult(AlertMerger.merge(f.orEmpty(), o), officialAvailable = o != null, byProvince = if (f != null) forecast.lastProvinces else emptyMap())
+        return FeedResult(AlertMerger.merge(f.orEmpty(), o), officialAvailable = o != null, byProvince = mergeProvinces(if (f != null) forecast.lastProvinces else emptyMap(), if (o != null) official?.lastProvinces else null))
     }
 }

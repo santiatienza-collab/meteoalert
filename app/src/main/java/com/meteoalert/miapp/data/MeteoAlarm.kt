@@ -47,6 +47,14 @@ object MeteoAlarm {
         return ZONES.firstOrNull { n in it.first..it.second }?.third
     }
 
+    /** "ES092" -> "AND/Málaga" (id de [Provinces]); null en comunidades de una sola provincia o zonas desconocidas. */
+    fun provinceOf(emma: String): String? = emma.removePrefix("ES").toIntOrNull()?.let { PROVINCE_BY_CODE[it] }
+
+    /** Código EMMA_ID -> provincia (zonas terrestres y «Costa - …»). Generado a partir del feed de AEMET. */
+    private val PROVINCE_BY_CODE: Map<Int, String> by lazy {
+        "70:AND/Almería,71:AND/Almería,72:AND/Almería,73:AND/Almería,74:AND/Cádiz,75:AND/Cádiz,76:AND/Cádiz,77:AND/Cádiz,78:AND/Córdoba,79:AND/Córdoba,80:AND/Córdoba,81:AND/Granada,82:AND/Granada,83:AND/Granada,84:AND/Granada,85:AND/Huelva,86:AND/Huelva,87:AND/Huelva,88:AND/Jaén,89:AND/Jaén,90:AND/Jaén,91:AND/Jaén,92:AND/Málaga,93:AND/Málaga,94:AND/Málaga,95:AND/Málaga,96:AND/Sevilla,97:AND/Sevilla,98:AND/Sevilla,99:ARA/Huesca,100:ARA/Huesca,101:ARA/Huesca,102:ARA/Teruel,103:ARA/Teruel,104:ARA/Teruel,105:ARA/Zaragoza,106:ARA/Zaragoza,107:ARA/Zaragoza,120:CAN/Las Palmas,121:CAN/Las Palmas,122:CAN/Las Palmas,123:CAN/Las Palmas,124:CAN/Las Palmas,125:CAN/Santa Cruz de Tenerife,126:CAN/Santa Cruz de Tenerife,127:CAN/Santa Cruz de Tenerife,128:CAN/Santa Cruz de Tenerife,129:CAN/Santa Cruz de Tenerife,130:CAN/Santa Cruz de Tenerife,131:CAN/Santa Cruz de Tenerife,132:CAN/Santa Cruz de Tenerife,137:CYL/Ávila,138:CYL/Ávila,139:CYL/Ávila,140:CYL/Burgos,141:CYL/Burgos,142:CYL/Burgos,143:CYL/Burgos,144:CYL/Burgos,145:CYL/León,146:CYL/León,147:CYL/León,148:CYL/Palencia,149:CYL/Palencia,150:CYL/Salamanca,151:CYL/Salamanca,152:CYL/Salamanca,153:CYL/Segovia,154:CYL/Segovia,155:CYL/Soria,156:CYL/Soria,157:CYL/Soria,158:CYL/Valladolid,159:CYL/Zamora,160:CYL/Zamora,161:CLM/Albacete,162:CLM/Albacete,163:CLM/Albacete,164:CLM/Ciudad Real,165:CLM/Ciudad Real,166:CLM/Ciudad Real,167:CLM/Ciudad Real,168:CLM/Cuenca,169:CLM/Cuenca,170:CLM/Cuenca,171:CLM/Guadalajara,172:CLM/Guadalajara,173:CLM/Guadalajara,174:CLM/Toledo,175:CLM/Toledo,176:CLM/Toledo,177:CLM/Toledo,178:CAT/Barcelona,179:CAT/Barcelona,180:CAT/Barcelona,181:CAT/Barcelona,182:CAT/Girona,183:CAT/Girona,184:CAT/Girona,185:CAT/Girona,186:CAT/Lleida,187:CAT/Lleida,188:CAT/Lleida,189:CAT/Tarragona,190:CAT/Tarragona,191:CAT/Tarragona,192:CAT/Tarragona,193:CAT/Tarragona,194:EXT/Badajoz,195:EXT/Badajoz,196:EXT/Badajoz,197:EXT/Badajoz,198:EXT/Cáceres,199:EXT/Cáceres,200:EXT/Cáceres,201:EXT/Cáceres,202:GAL/A Coruña,203:GAL/A Coruña,204:GAL/A Coruña,205:GAL/A Coruña,206:GAL/Lugo,207:GAL/Lugo,208:GAL/Lugo,209:GAL/Lugo,210:GAL/Ourense,211:GAL/Ourense,212:GAL/Ourense,213:GAL/Ourense,214:GAL/Ourense,215:GAL/Pontevedra,216:GAL/Pontevedra,217:GAL/Pontevedra,230:PVA/Bizkaia,231:PVA/Álava,232:PVA/Álava,233:PVA/Gipuzkoa,234:PVA/Gipuzkoa,235:PVA/Bizkaia,236:PVA/Bizkaia,239:VAL/Alicante,240:VAL/Alicante,241:VAL/Alicante,242:VAL/Castellón,243:VAL/Castellón,244:VAL/Castellón,245:VAL/Castellón,246:VAL/Valencia,247:VAL/Valencia,248:VAL/Valencia,249:VAL/Valencia,840:PVA/Gipuzkoa,841:PVA/Bizkaia,845:GAL/Lugo,846:GAL/A Coruña,847:GAL/A Coruña,848:GAL/A Coruña,849:GAL/Pontevedra,850:GAL/Pontevedra,851:AND/Huelva,852:AND/Cádiz,853:AND/Cádiz,854:AND/Málaga,855:AND/Málaga,856:AND/Granada,857:AND/Almería,858:AND/Almería,861:VAL/Alicante,862:VAL/Alicante,863:VAL/Valencia,864:VAL/Valencia,865:VAL/Castellón,866:VAL/Castellón,867:CAT/Tarragona,868:CAT/Tarragona,869:CAT/Barcelona,870:CAT/Girona,879:CAN/Santa Cruz de Tenerife,880:CAN/Santa Cruz de Tenerife,881:CAN/Santa Cruz de Tenerife,882:CAN/Santa Cruz de Tenerife,883:CAN/Santa Cruz de Tenerife,884:CAN/Santa Cruz de Tenerife,885:CAN/Santa Cruz de Tenerife,886:CAN/Las Palmas,887:CAN/Las Palmas,888:CAN/Las Palmas,889:CAN/Las Palmas,890:CAT/Girona".split(',').associate { e -> e.substringBefore(':').toInt() to e.substringAfter(':') }
+    }
+
     fun typeOf(awarenessType: Int): AlertType? = when (awarenessType) {
         1 -> AlertType.WIND
         2 -> AlertType.SNOW_COLD
@@ -160,10 +168,34 @@ class MeteoAlarmFeed(
     private val sleep: (Long) -> Unit = { Thread.sleep(it) },
     private val url: String = MeteoAlarm.URL,
 ) : AlertsFeed {
+    @Volatile override var lastProvinces: Map<String, List<WeatherAlert>> = emptyMap()
+        private set
+
     override fun fetchAlerts(communities: List<Community>): Map<String, List<WeatherAlert>> {
         val now = clock()
         val warnings = MeteoAlarmParser.parse(withRetry(sleep = sleep) { http.get(url) }, now)
+        lastProvinces = provinceAlerts(warnings)
         return communities.associate { c -> c.id to toAlerts(c, warnings.filter { c.id in it.communities }) }
+    }
+
+    /** Avisos oficiales por PROVINCIA: cada aviso cuenta en las provincias cuyas zonas AEMET afecta (sin oleaje, que es de costa). */
+    fun provinceAlerts(ws: List<OfficialWarning>): Map<String, List<WeatherAlert>> {
+        val byProv = HashMap<String, MutableList<Pair<OfficialWarning, List<String>>>>()
+        for (w in ws) {
+            if (w.type == AlertType.WAVES) continue
+            w.areas.groupBy({ MeteoAlarm.provinceOf(it.first) }, { it.second }).forEach { (p, z) ->
+                if (p != null) byProv.getOrPut(p) { mutableListOf() }.add(w to z)
+            }
+        }
+        return byProv.mapValues { (id, l) ->
+            val c = Communities.byId(id.substringBefore('/')) ?: return@mapValues emptyList()
+            val tz = zoneId(c)
+            l.groupBy { it.first.type }.map { (type, ents) ->
+                val top = ents.maxOf { it.first.severity.ordinal }
+                val sel = ents.filter { it.first.severity.ordinal == top }
+                make(c, tz, type, sel.map { it.first }, sel.flatMap { it.second }.distinct().sorted(), null)
+            }.sortedByDescending { it.severity.ordinal }
+        }.filterValues { it.isNotEmpty() }
     }
 
     private fun zoneId(c: Community) = if (c.id == "CAN") "Atlantic/Canary" else "Europe/Madrid"
