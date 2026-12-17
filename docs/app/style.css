@@ -60,3 +60,5 @@ h3{margin:0 0 6px}
 .leaflet-popup-content{font-family:inherit;margin:10px 12px}
 .leaflet-container{font-family:inherit}
 @media(min-width:800px){.tabs{justify-content:center}.tabs button{max-width:160px}}
+.src{font-size:11px;color:var(--mute);margin-left:6px;font-weight:400;vertical-align:2px}
+.alert details{margin-top:6px;font-size:14px}.alert summary{cursor:pointer;color:var(--sky)}.alert ul{margin:4px 0 0;padding-left:18px}

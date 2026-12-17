@@ -1,22 +1,6 @@
 import { glyph } from "./glyphs.js";
-import { evaluate, waves, TYPES, SEV } from './rules.js';
-
-const COMM = [
-  ['AND', 'Andalucía', 37.39, -5.99], ['ARA', 'Aragón', 41.65, -0.88], ['AST', 'Asturias', 43.36, -5.85],
-  ['BAL', 'Illes Balears', 39.57, 2.65], ['CAN', 'Canarias', 28.12, -15.43], ['CNT', 'Cantabria', 43.46, -3.81],
-  ['CLM', 'Castilla-La Mancha', 39.86, -4.03], ['CYL', 'Castilla y León', 41.65, -4.72], ['CAT', 'Cataluña', 41.39, 2.17],
-  ['VAL', 'Comunitat Valenciana', 39.47, -0.38], ['EXT', 'Extremadura', 38.92, -6.34], ['GAL', 'Galicia', 42.88, -8.54],
-  ['MAD', 'Comunidad de Madrid', 40.42, -3.70], ['MUR', 'Región de Murcia', 37.98, -1.13], ['NAV', 'Navarra', 42.82, -1.64],
-  ['PVA', 'País Vasco', 43.26, -2.93], ['RIO', 'La Rioja', 42.47, -2.45], ['CEU', 'Ceuta', 35.89, -5.32], ['MEL', 'Melilla', 35.29, -2.94],
-].map(([id, name, lat, lon]) => ({ id, name, lat, lon }));
-const SEA = {
-  GAL: [[43.50, -8.50], [43.15, -9.40], [42.20, -9.00], [43.75, -7.60]], CAT: [[42.20, 3.50], [41.30, 2.30], [40.85, 1.20]],
-  CNT: [[43.55, -3.80], [43.55, -4.50]], BAL: [[39.32, 2.55], [40.10, 3.45], [40.25, 4.25], [38.85, 1.20]],
-  AND: [[36.50, -6.45], [36.00, -5.65], [36.55, -4.40], [36.70, -2.40]], PVA: [[43.55, -2.95], [43.50, -1.90]],
-  MUR: [[37.50, -0.70], [37.50, -1.30]], CEU: [[36.00, -5.30], [35.85, -5.20]], MEL: [[35.35, -2.70], [35.40, -2.50]],
-  CAN: [[28.20, -15.35], [28.55, -16.10], [28.90, -13.70], [27.70, -15.50]], AST: [[43.70, -5.85], [43.65, -4.90]],
-  VAL: [[39.40, -0.15], [38.30, -0.35], [40.30, 0.45]],
-};
+import { TYPES, SEV, ADVICE, normType, iconOrder, iconLabel } from './rules.js';
+import { COMM, COASTAL_FALLBACK, fetchAll } from './feeds.js';
 const $ = (s) => document.querySelector(s);
 const byId = (id) => COMM.find((c) => c.id === id);
 let alerts = [], filterType = null, query = '', selected = '';
@@ -81,42 +65,50 @@ function selectComm(id) {
   }
 }
 
-// Alertas en el mapa
+// Alertas en el mapa (misma logica que map/MapAlert.kt: AlertGrouping + MarineAlerts.resolve)
 const pins = L.layerGroup().addTo(map);
 const sevCls = ['', '', 'o', 'r'];
-const sevOrder = ['', 'y', 'o', 'r'];
 const SPLIT_ZOOM = 7; // igual que Android: por debajo, una píldora por comunidad
+const isMarine = (a) => ['WAVES', 'COASTAL'].includes(normType(a.type));
+const typeLabel = (a) => (TYPES[a.type] ? TYPES[a.type][0] : a.type);
+const visible = () => alerts.filter((a) => !filterType || normType(a.type) === filterType);
+// Alertas marinas siempre en el mar: sin punto -> puntos de CoastalFallback de su comunidad; interior -> se descartan.
+const marinePoints = (a) => (a.lat != null && a.lon != null ? [[a.lat, a.lon]] : COASTAL_FALLBACK[a.comm.id] || []);
+const posOf = (a) => (isMarine(a) ? marinePoints(a)[0] || [a.comm.lat, a.comm.lon] : [a.comm.lat, a.comm.lon]);
 function popupHtml(a) {
-  return `<b>${glyph(a.type, 14)} ${a.title}</b> <span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span><br>${a.comm.name}: ${a.detail}<br><span class="muted">${fmtRange(a)}</span><div class="actions"><button class="btn ghost" data-avisos="${a.comm.id}">Ver avisos</button></div>`;
+  return `<b>${glyph(normType(a.type), 14)} ${typeLabel(a)}</b> <span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span><br>${a.comm.name}: ${a.summary}<br><span class="muted">${a.source === 'OFFICIAL' ? 'Aviso oficial AEMET' : 'Previsión'}</span><div class="actions"><button class="btn ghost" data-avisos="${a.comm.id}">Ver avisos</button></div>`;
 }
 function drawPins() {
   pins.clearLayers();
-  const sorted = [...alerts].sort((x, y) => x.sev - y.sev); // lo grave queda encima
-  const sea = sorted.filter((a) => a.type === 'WAVES');
-  const land = sorted.filter((a) => a.type !== 'WAVES');
+  const vis = visible();
   const loose = map.getZoom() >= SPLIT_ZOOM || selected;
   const add = (lat, lon, html, w, h, a, z) => L.marker([lat, lon], { icon: L.divIcon({ className: '', iconSize: [w, h], iconAnchor: [w / 2, h / 2], html }), zIndexOffset: z })
     .addTo(pins).bindPopup(popupHtml(a));
-  sea.forEach((a) => add(a.lat, a.lon, `<div class="ma-pin ma-sea ${sevCls[a.sev]}" title="${TYPES[a.type][0]}">${glyph(a.type, 20)}</div>`, 30, 30, a, a.sev * 100));
-  if (loose) {
-    const per = {};
-    land.forEach((a) => {
-      const k = a.comm.id, i = (per[k] = (per[k] || 0) + 1) - 1, cnt = land.filter((x) => x.comm.id === k).length;
-      const off = (i - (cnt - 1) / 2) * 34; // fila horizontal como en Android
-      const m = add(a.lat, a.lon, `<div class="ma-pin ${sevCls[a.sev]}" title="${TYPES[a.type][0]}">${glyph(a.type, 20)}</div>`, 30, 30, a, a.sev * 100);
-      m.getElement()?.style.setProperty('margin-left', off + 'px');
-    });
-  } else {
-    const groups = new Map();
-    land.forEach((a) => groups.set(a.comm.id, [...(groups.get(a.comm.id) || []), a]));
-    groups.forEach((items) => {
-      const top = items.reduce((p, q) => (q.sev > p.sev ? q : p));
-      const shown = items.slice(-3).reverse(), extra = items.length - shown.length;
+  vis.filter(isMarine).sort((x, y) => x.sev - y.sev).forEach((a) => marinePoints(a).forEach(([la, lo]) =>
+    add(la, lo, `<div class="ma-pin ma-sea ${sevCls[a.sev]}" title="${typeLabel(a)}">${glyph(normType(a.type), 20)}</div>`, 30, 30, a, a.sev * 100)));
+  // Tierra: por comunidad, sin duplicados (tipo normalizado + punto), severidad desc y orden de leyenda
+  const groups = new Map();
+  vis.filter((a) => !isMarine(a)).forEach((a) => groups.set(a.comm.id, [...(groups.get(a.comm.id) || []), a]));
+  const ordered = [...groups.values()].map((items) => {
+    const seen = new Set();
+    return items.filter((a) => { const k = normType(a.type) + '|' + a.lat + '|' + a.lon; if (seen.has(k)) return false; seen.add(k); return true; })
+      .sort((x, y) => y.sev - x.sev || iconOrder(x.type) - iconOrder(y.type));
+  }).sort((x, y) => x[0].sev - y[0].sev || x.length - y.length); // lo grave se dibuja encima
+  ordered.forEach((items) => {
+    const c = items[0].comm;
+    if (loose) {
+      items.forEach((a, i) => {
+        const off = (i - (items.length - 1) / 2) * 34; // fila horizontal como en Android
+        const m = add(c.lat, c.lon, `<div class="ma-pin ${sevCls[a.sev]}" title="${typeLabel(a)}">${glyph(normType(a.type), 20)}</div>`, 30, 30, a, a.sev * 100);
+        m.getElement()?.style.setProperty('margin-left', off + 'px');
+      });
+    } else {
+      const top = items[0], shown = items.slice(0, 3), extra = items.length - shown.length;
       const w = 8 + shown.length * 22 + (extra > 0 ? 22 : 0);
-      const html = `<div class="ma-pill ${sevCls[top.sev]}" style="width:${w}px">${shown.map((x) => glyph(x.type, 20)).join('')}${extra > 0 ? `<b>+${extra}</b>` : ''}</div>`;
-      add(top.lat, top.lon, html, w, 28, top, top.sev * 100);
-    });
-  }
+      const html = `<div class="ma-pill ${sevCls[top.sev]}" style="width:${w}px">${shown.map((x) => glyph(normType(x.type), 20)).join('')}${extra > 0 ? `<b>+${extra}</b>` : ''}</div>`;
+      add(c.lat, c.lon, html, w, 28, top, top.sev * 100);
+    }
+  });
 }
 map.on('zoomend', () => alerts.length && drawPins());
 map.on('popupopen', (e) => {
@@ -156,90 +148,62 @@ $('#chkRadar').onchange = (e) => {
 };
 function status(t) { const s = $('#mapStatus'); s.textContent = t; s.classList.toggle('show', !!t); }
 
-// ---------- Datos Open-Meteo ----------
-const col = (arr, k) => arr.map((x) => x.hourly[k]);
-async function getJson(u) { const r = await fetch(u); if (!r.ok) throw Object.assign(new Error(u), { http: r.status }); const j = await r.json(); return Array.isArray(j) ? j : [j]; }
-const sliceFrom = (arr, i) => (arr || []).slice(i);
-function nowIndex(loc) {
-  const now = new Date(Date.now() + (loc.utc_offset_seconds || 0) * 1000).toISOString().slice(0, 13);
-  const i = loc.hourly.time.findIndex((t) => t.slice(0, 13) >= now);
-  return i < 0 ? 0 : i;
-}
-async function computeAlerts() {
-  const lat = COMM.map((c) => c.lat).join(), lon = COMM.map((c) => c.lon).join();
-  const q = `latitude=${lat}&longitude=${lon}&forecast_days=2&timezone=auto`;
-  const sea = Object.entries(SEA).flatMap(([id, p]) => p.map(([a, b]) => ({ id, lat: a, lon: b })));
-  const [fc, air, mar] = await Promise.all([
-    getJson(`https://api.open-meteo.com/v1/forecast?${q}&wind_speed_unit=kmh&hourly=temperature_2m,precipitation,snowfall,weather_code,wind_gusts_10m,visibility`),
-    getJson(`https://air-quality-api.open-meteo.com/v1/air-quality?${q}&hourly=dust`).catch(() => null),
-    getJson(`https://marine-api.open-meteo.com/v1/marine?latitude=${sea.map((s) => s.lat).join()}&longitude=${sea.map((s) => s.lon).join()}&forecast_days=2&timezone=auto&hourly=wave_height`).catch(() => null),
-  ]);
-  const out = [];
-  COMM.forEach((c, i) => {
-    const f = fc[i], n = nowIndex(f), h = f.hourly;
-    const d = { times: h.time.slice(n), temp: sliceFrom(h.temperature_2m, n), precip: sliceFrom(h.precipitation, n), snow: sliceFrom(h.snowfall, n),
-      code: sliceFrom(h.weather_code, n), gusts: sliceFrom(h.wind_gusts_10m, n), vis: sliceFrom(h.visibility, n), dust: air && air[i] ? sliceFrom(air[i].hourly.dust, n) : [] };
-    evaluate(d).forEach((a) => out.push({ ...a, comm: c, lat: c.lat, lon: c.lon }));
-  });
-  if (mar) sea.forEach((s, i) => {
-    const m = mar[i]; if (!m || !m.hourly) return;
-    const n = nowIndex(m), d = { times: m.hourly.time.slice(n) };
-    const a = waves(d, sliceFrom(m.hourly.wave_height, n));
-    if (a) out.push({ ...a, comm: byId(s.id), lat: m.latitude, lon: m.longitude });
-  });
-  // Una alerta de oleaje por comunidad y costa cercana: se queda la mayor por comunidad
-  const seen = new Map();
-  return out.sort((a, b) => b.sev - a.sev).filter((a) => {
-    if (a.type !== 'WAVES') return true;
-    const k = a.comm.id; if (seen.has(k)) return false; seen.set(k, 1); return true;
-  });
-}
-let retryTimer = null;
+// ---------- Datos (Open-Meteo + MeteoAlarm; ver feeds.js / rules.js: port de la capa data/ de Android) ----------
+const flatten = (by) => COMM.flatMap((c) => (by[c.id] || []).map((a) => ({ ...a, comm: c })));
+const CACHE_KEY = 'ma-alerts2', TTL = 20 * 60_000;
+let officialOk = false, loaded = false, retryTimer = null;
 async function loadAlerts() {
   clearTimeout(retryTimer);
+  localStorage.removeItem('ma-alerts'); // formato antiguo (reglas simplificadas)
   let cache = null;
-  try { cache = JSON.parse(localStorage.getItem('ma-alerts')); } catch {}
+  try { cache = JSON.parse(localStorage.getItem(CACHE_KEY)); } catch {}
+  if (cache && cache.v !== 2) cache = null;
   // Caché fresca (20 min): no se vuelve a pedir, para no agotar el límite gratuito de Open-Meteo.
-  if (cache && Date.now() - cache.t < 20 * 60_000) { alerts = cache.data; status(''); drawPins(); renderChips(); renderList(); return; }
+  if (cache && Date.now() - cache.t < TTL) { show(cache); status(''); return; }
   status('Cargando alertas…');
-  let data = null;
   try {
-    data = await computeAlerts();
-    localStorage.setItem('ma-alerts', JSON.stringify({ t: Date.now(), data }));
-    status('');
+    const r = await fetchAll();
+    const snap = { v: 2, t: Date.now(), by: r.byCommunity, official: r.official };
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify(snap)); } catch {}
+    show(snap); status('');
   } catch (e) {
     const limit = e && e.http === 429;
-    if (cache) { data = cache.data; status(limit ? 'Servidor de datos saturado: se muestran los últimos avisos guardados' : navigator.onLine ? 'No se pudo actualizar: se muestran los últimos avisos guardados' : 'Sin conexión: avisos guardados'); }
-    else status(limit ? 'Servidor de datos saturado (límite de peticiones). Reintentando en 1 min…' : navigator.onLine ? 'No se pudieron cargar las alertas. Reintentando…' : 'Sin conexión');
+    if (cache) { show(cache); status(limit ? 'Servidor de datos saturado: se muestran los últimos avisos guardados' : navigator.onLine ? 'No se pudo actualizar: se muestran los últimos avisos guardados' : 'Sin conexión: avisos guardados'); }
+    else { status(limit ? 'Servidor de datos saturado (límite de peticiones). Reintentando en 1 min…' : navigator.onLine ? 'No se pudieron cargar las alertas. Reintentando…' : 'Sin conexión'); renderList(); }
     retryTimer = setTimeout(loadAlerts, limit ? 60_000 : 30_000);
   }
-  if (data) { alerts = data; drawPins(); renderChips(); renderList(); }
-  else { renderList(); }
 }
+function show(snap) { alerts = flatten(snap.by); officialOk = !!snap.official; loaded = true; drawPins(); renderChips(); renderList(); }
 
 // ---------- Lista ----------
-const fmtT = (t) => { const d = new Date(t); return d.toLocaleString('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }); };
-const fmtRange = (a) => `${fmtT(a.start)} – ${fmtT(a.end)}`;
+const fmtT = (t) => new Date(t).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 function renderChips() {
-  const types = [...new Set(alerts.map((a) => a.type))];
+  const types = [...new Set(alerts.map((a) => normType(a.type)))].sort((x, y) => iconOrder(x) - iconOrder(y));
+  if (filterType && !types.includes(filterType)) filterType = null;
   $('#chips').innerHTML = `<button class="chip ${filterType ? '' : 'on'}" data-t="">Todas</button>` +
-    types.map((t) => `<button class="chip ${filterType === t ? 'on' : ''}" data-t="${t}">${glyph(t, 15)} ${TYPES[t][0]}</button>`).join('');
-  $('#chips').querySelectorAll('.chip').forEach((b) => (b.onclick = () => { filterType = b.dataset.t || null; renderChips(); renderList(); }));
+    types.map((t) => `<button class="chip ${filterType === t ? 'on' : ''}" data-t="${t}">${glyph(t, 15)} ${iconLabel(t)}</button>`).join('');
+  $('#chips').querySelectorAll('.chip').forEach((b) => (b.onclick = () => { filterType = b.dataset.t || null; renderChips(); renderList(); drawPins(); }));
 }
+const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 function renderList() {
-  const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const list = alerts.filter((a) => (!filterType || a.type === filterType) && (!query || norm(a.comm.name).includes(norm(query))));
+  const list = visible().filter((a) => !query || norm(a.comm.name).includes(norm(query)));
+  // Orden de AlertsLogic.rows: comunidades por gravedad, nº de avisos y nombre; dentro, severidad y hora de inicio
+  const by = new Map(); list.forEach((a) => by.set(a.comm.id, [...(by.get(a.comm.id) || []), a]));
+  const rows = [...by.values()].map((l) => l.sort((x, y) => y.sev - x.sev || (x.start < y.start ? -1 : x.start > y.start ? 1 : 0)))
+    .sort((x, y) => y[0].sev - x[0].sev || y.length - x.length || x[0].comm.name.localeCompare(y[0].comm.name, 'es')).flat();
   const n = alerts.length;
   const bd = $('#badge'); bd.hidden = !n; bd.textContent = n;
-  $('#sum').textContent = n ? `${list.length} de ${n} alertas calculadas (previsión 48 h)` : 'Cargando…';
-  $('#list').innerHTML = list.length ? list.map((a, i) => `<div class="card alert ${sevCls[a.sev]}"><div class="ico ${sevCls[a.sev]}">${glyph(a.type, 22)}</div><div class="body">
-    <h3>${a.title}<span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span></h3><div>${a.comm.name} · ${a.detail}</div><div class="muted">${fmtRange(a)}</div>
+  $('#sum').textContent = n ? `${list.length} de ${n} avisos (previsión 48 h${officialOk ? ' + avisos oficiales AEMET' : '; avisos oficiales no disponibles ahora'})` : loaded ? 'Sin avisos activos 🌤️' : 'Cargando…';
+  $('#list').innerHTML = rows.length ? rows.map((a) => `<div class="card alert ${sevCls[a.sev]}"><div class="ico ${sevCls[a.sev]}">${glyph(normType(a.type), 22)}</div><div class="body">
+    <h3>${typeLabel(a)}<span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span><span class="src">${a.source === 'OFFICIAL' ? 'Oficial AEMET' : 'Previsión'}</span></h3><div>${a.comm.name} · ${a.summary}</div>
+    ${a.roadNote ? `<div class="muted">${a.roadNote}</div>` : ''}<div class="muted">${fmtT(a.start)} – ${fmtT(a.end)}</div>
+    <details><summary>Qué hacer</summary><ul>${(ADVICE[a.type] || []).map((x) => `<li>${x}</li>`).join('')}</ul></details>
     <div class="actions"><button class="btn" data-map="${alerts.indexOf(a)}">Ver en mapa</button><button class="btn ghost" data-com="${a.comm.id}">Ver avisos</button></div></div></div>`).join('')
     : '<p class="muted">No hay alertas con estos filtros. 🌤️</p>';
   $('#list').querySelectorAll('[data-map]').forEach((b) => (b.onclick = () => {
-    const a = alerts[+b.dataset.map]; showTab('mapa'); selected = a.comm.id; sel.value = a.comm.id; ccaaLayer && ccaaLayer.setStyle(ccaaStyle);
-    setTimeout(() => map.flyTo([a.lat, a.lon], 8), 100);
-    pins.eachLayer((m) => { const p = m.getLatLng(); if (p.lat === a.lat && p.lng === a.lon) setTimeout(() => m.openPopup(), 900); });
+    const a = alerts[+b.dataset.map], [la, lo] = posOf(a); showTab('mapa'); selected = a.comm.id; sel.value = a.comm.id; ccaaLayer && ccaaLayer.setStyle(ccaaStyle); drawPins();
+    setTimeout(() => map.flyTo([la, lo], 8), 100);
+    pins.eachLayer((m) => { const p = m.getLatLng(); if (Math.abs(p.lat - la) < 1e-6 && Math.abs(p.lng - lo) < 1e-6) setTimeout(() => m.openPopup(), 900); });
   }));
   $('#list').querySelectorAll('[data-com]').forEach((b) => (b.onclick = () => { query = byId(b.dataset.com).name; $('#search').value = query; renderList(); }));
 }

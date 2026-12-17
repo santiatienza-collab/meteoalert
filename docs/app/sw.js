@@ -1,5 +1,5 @@
-const CACHE = 'meteoalert-app-v5';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'rules.js', 'glyphs.js', 'manifest.webmanifest', 'ccaa.geojson', 'icon-192.png', 'icon-512.png', '../assets/jost.ttf',
+const CACHE = 'meteoalert-app-v6';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'rules.js', 'feeds.js', 'glyphs.js', 'manifest.webmanifest', 'ccaa.geojson', 'icon-192.png', 'icon-512.png', '../assets/jost.ttf',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'];
 
 self.addEventListener('install', (e) => {
@@ -13,7 +13,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   const shell = url.origin === location.origin || url.hostname === 'cdnjs.cloudflare.com';
-  if (!shell) return; // APIs y teselas: red directa (la app guarda las últimas alertas en localStorage)
+  if (!shell || url.pathname.endsWith('/official.json')) return; // APIs y teselas: red directa (la app guarda las últimas alertas en localStorage)
   // Stale-while-revalidate
   e.respondWith(caches.open(CACHE).then(async (c) => {
     const hit = await c.match(req, { ignoreSearch: true });

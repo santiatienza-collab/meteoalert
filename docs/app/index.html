@@ -47,7 +47,7 @@
         <p><span class="dot y"></span>Amarillo: riesgo bajo, estar atento.<br><span class="dot o"></span>Naranja: riesgo importante.<br><span class="dot r"></span>Rojo: riesgo extremo.</p></div>
       <div class="card"><h3>Fuentes</h3>
         <p>Previsión, oleaje y calidad del aire: <a href="https://open-meteo.com/">Open-Meteo</a>. Radar: <a href="https://www.rainviewer.com/">RainViewer</a>. Mapa: Esri / OpenStreetMap. Límites: IGN (CC-BY 4.0).</p>
-        <p class="muted">Los avisos oficiales de MeteoAlarm/AEMET no se pueden consultar desde el navegador (el servidor no permite CORS). Aquí las alertas son <b>calculadas</b> a partir de la previsión y no sustituyen a los avisos oficiales: consulta <a href="https://www.aemet.es/es/eltiempo/prediccion/avisos">AEMET</a>. La app Android sí fusiona ambas fuentes.</p></div>
+        <p class="muted">Los avisos son los mismos que en la app Android: previsión calculada con las mismas reglas y umbrales (lluvia, tormenta, calor, frío y nieve, viento, niebla, calima, oleaje, calidad del aire, UV, heladas, incendios, inundaciones…) fusionada con los avisos oficiales de AEMET vía MeteoAlarm, que mandan en la severidad. El servidor de MeteoAlarm no permite CORS desde el navegador: se usa una copia same-origin refrescada periódicamente (si no está disponible se muestran solo los calculados). No sustituyen a los avisos oficiales: consulta <a href="https://www.aemet.es/es/eltiempo/prediccion/avisos">AEMET</a>.</p></div>
       <div class="card"><h3>Aplicación</h3>
         <p>Cambia el tema con el botón ◐ de la cabecera (auto / oscuro / claro).</p>
         <button id="installBtn" class="btn" hidden>Instalar app</button>
