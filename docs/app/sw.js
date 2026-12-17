@@ -1,5 +1,5 @@
-const CACHE = 'meteoalert-app-v8';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'rules.js', 'feeds.js', 'glyphs.js', 'manifest.webmanifest', 'ccaa.geojson', 'icon-192.png', 'icon-512.png', '../assets/jost.ttf',
+const CACHE = 'meteoalert-app-v10';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'rules.js', 'feeds.js', 'glyphs.js', 'forecast.js', 'manifest.webmanifest', 'ccaa.geojson', 'icon-192.png', 'icon-512.png', '../assets/jost.ttf',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'];
 
 self.addEventListener('install', (e) => {

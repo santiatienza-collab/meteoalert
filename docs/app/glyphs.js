@@ -51,6 +51,30 @@ const G = {
   AVALANCHE: () => L('M-0.98,0.8L-0.2,-0.75L0.25,0.1L0.5,-0.3L0.98,0.8Z') + L(seg(-0.5, -0.15, -0.2, 0.05) + seg(-0.2, 0.05, 0.1, -0.15)),
 };
 
+// ---- Iconos del tiempo (pestaña Previsión) ----
+const moonAt = (cx, cy, r) => { const P = (u, v) => `${f(cx + u * r)},${f(cy + v * r)}`; return `M${P(0.3, -0.85)}A${f(0.9 * r)},${f(0.9 * r)} 0 1 0 ${P(0.85, 0.35)}A${f(0.7 * r)},${f(0.7 * r)} 0 0 1 ${P(0.3, -0.85)}Z`; };
+const sunAt = (cx, cy, r, angles) => {
+  let d = '';
+  for (const a0 of angles) { const a = (a0 * Math.PI) / 180; d += seg(f(cx + Math.cos(a) * r * 1.6), f(cy + Math.sin(a) * r * 1.6), f(cx + Math.cos(a) * r * 2.4), f(cy + Math.sin(a) * r * 2.4)); }
+  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="currentColor" stroke-width=".22"/>` + L(d);
+};
+const drops = (xs, y0 = 0.55, y1 = 0.95) => L(xs.map((x) => seg(f(x + 0.1), y0, f(x - 0.1), y1)).join(''));
+Object.assign(G, {
+  W_CLEAR: sun,
+  W_MOON: () => L(moonAt(0, 0, 1)),
+  W_PARTLY: () => sunAt(-0.45, -0.5, 0.26, [180, 225, 270, 315, 135]) + L(cloud(0.2, 0.3, 0.8)),
+  W_PARTLY_NIGHT: () => L(moonAt(-0.4, -0.45, 0.6)) + L(cloud(0.2, 0.3, 0.8)),
+  W_CLOUDY: () => L(cloud(0, 0.05, 1.05)),
+  W_OVERCAST: () => L(cloud(0.3, -0.3, 0.7)) + L(cloud(-0.1, 0.2, 0.9)),
+  W_DRIZZLE: () => L(cloud(0, -0.4, 0.95)) + drops([-0.35, 0.35], 0.6, 0.85),
+  W_RAIN: () => G.RAIN(),
+  W_SHOWER: () => sunAt(-0.55, -0.6, 0.22, [180, 225, 270, 315]) + L(cloud(0.15, -0.2, 0.8)) + drops([-0.3, 0.2, 0.7], 0.6, 0.98),
+  W_STORM: () => G.STORM(),
+  W_SNOW: () => L(cloud(0, -0.4, 0.95)) + dot(-0.5, 0.7, 0.12) + dot(0, 0.9, 0.12) + dot(0.5, 0.7, 0.12) + dot(-0.25, 0.45, 0.1) + dot(0.25, 0.45, 0.1),
+  W_SLEET: () => L(cloud(0, -0.4, 0.95)) + drops([-0.5, 0.1], 0.55, 0.95) + dot(0.6, 0.75, 0.13),
+  W_FOG: () => G.FOG(),
+});
+
 /** SVG inline del icono [key] a [px] píxeles, color = currentColor. */
 export function glyph(key, px = 22) {
   const g = (G[key] || (() => `<text x="0" y=".6" text-anchor="middle" font-size="1.7" font-weight="700" fill="currentColor">!</text>`))();

@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,6 +30,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Notifications
@@ -69,6 +71,7 @@ import kotlinx.coroutines.delay
 enum class Tab(val labelRes: Int, val icon: ImageVector) {
     MAP(R.string.tab_map, Icons.Filled.Map),
     ALERTS(R.string.tab_alerts, Icons.Filled.Notifications),
+    FORECAST(R.string.tab_forecast, Icons.Filled.Cloud),
     INFO(R.string.tab_info, Icons.Filled.Info),
 }
 
@@ -84,6 +87,8 @@ fun MeteoApp(
     val ctx = LocalContext.current
     val prefs = remember { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val fvm: ForecastViewModel = viewModel(factory = ForecastViewModel.factory(ctx))
+    val fstate by fvm.state.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.MAP) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var promptDismissed by remember { mutableStateOf(prefs.getBoolean("notif_prompt_dismissed", false)) }
@@ -102,6 +107,8 @@ fun MeteoApp(
     // Comunidad seguida (notificaciones): se restaura al iniciar y se guarda al cambiar.
     LaunchedEffect(Unit) { if (state.followedId == null) vm.follow(prefs.getString("community", null)) }
     LaunchedEffect(state.followedId) { prefs.edit().putString("community", state.followedId).apply() }
+
+    LaunchedEffect(tab == Tab.FORECAST, nowMs / 600_000L) { if (tab == Tab.FORECAST) fvm.refresh(false) }
 
     // Deep link desde una notificación: abre la comunidad en la pestaña Alertas (se consume una sola vez).
     LaunchedEffect(deepLinkKey) {
@@ -192,6 +199,9 @@ fun MeteoApp(
                 listState = listState, topInset = topInset, bottomInset = bottomInset,
             )
         }
+        TabLayer(tab == Tab.FORECAST) {
+            ForecastScreen(fstate, nowMs, { fvm.refresh(true) }, openSettings, topInset = topInset, bottomInset = bottomInset)
+        }
         TabLayer(tab == Tab.INFO) {
             InfoScreen(onSettings = openSettings, scroll = infoScroll, topInset = topInset, bottomInset = bottomInset)
         }
@@ -247,12 +257,17 @@ private fun FloatingNav(tab: Tab, onTab: (Tab) -> Unit, modifier: Modifier = Mod
 private fun RowScope.NavItem(t: Tab, selected: Boolean, onClick: () -> Unit) {
     val bg = if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent
     val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-    Row(
-        Modifier.weight(1f).fillMaxSize().clip(RoundedCornerShape(26.dp)).background(bg)
-            .semantics { this.selected = selected }.clickable(role = Role.Tab, onClick = onClick),
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(t.icon, contentDescription = null, tint = fg, modifier = Modifier.padding(end = 6.dp).height(22.dp))
-        Text(stringResource(t.labelRes), style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+    val mod = Modifier.weight(if (selected) 1.7f else 1f).fillMaxSize().clip(RoundedCornerShape(26.dp)).background(bg)
+        .semantics { this.selected = selected }.clickable(role = Role.Tab, onClick = onClick)
+    if (selected) {
+        Row(mod, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Icon(t.icon, contentDescription = null, tint = fg, modifier = Modifier.padding(end = 6.dp).height(22.dp))
+            Text(stringResource(t.labelRes), style = MaterialTheme.typography.labelLarge, color = fg, maxLines = 1)
+        }
+    } else { // sin seleccionar: icono sobre etiqueta corta, para que ninguna se corte con 4 pestañas
+        Column(mod, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(t.icon, contentDescription = null, tint = fg, modifier = Modifier.height(22.dp))
+            Text(stringResource(t.labelRes), style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1, softWrap = false)
+        }
     }
 }

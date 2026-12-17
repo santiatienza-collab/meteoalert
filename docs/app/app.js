@@ -1,6 +1,7 @@
 import { glyph } from "./glyphs.js";
 import { TYPES, SEV, ADVICE, normType, iconOrder, iconLabel } from './rules.js';
 import { COMM, COASTAL_FALLBACK, fetchAll } from './feeds.js';
+import * as fc from './forecast.js';
 const $ = (s) => document.querySelector(s);
 const byId = (id) => COMM.find((c) => c.id === id);
 let alerts = [], hiddenTypes = new Set(), query = '', selected = '';
@@ -17,6 +18,7 @@ function applyTheme() {
   document.querySelector('meta[name=theme-color]').content = isLight() ? '#f3f6fb' : '#0a1626';
   if (map) setBase();
   if (ccaaLayer) ccaaLayer.setStyle(ccaaStyle);
+  fc.onTheme();
 }
 $('#btnTheme').onclick = () => { theme = THEMES[(THEMES.indexOf(theme) + 1) % 3]; localStorage.setItem('ma-theme', theme); applyTheme(); };
 mq.addEventListener('change', () => theme === 'auto' && applyTheme());
@@ -25,6 +27,7 @@ mq.addEventListener('change', () => theme === 'auto' && applyTheme());
 function showTab(t) {
   document.querySelectorAll('.tab').forEach((e) => e.classList.toggle('active', e.id === 'tab-' + t));
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  if (t === 'prevision') fc.onShow(isLight);
   if (t === 'mapa') setTimeout(() => map.invalidateSize(), 50);
 }
 document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => showTab(b.dataset.tab)));

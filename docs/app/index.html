@@ -40,6 +40,13 @@
       <div id="list"></div>
     </div>
   </section>
+  <section id="tab-prevision" class="tab">
+    <div id="fcDays" class="fc-days" aria-label="Día"></div>
+    <div class="fc-tools"><select id="fcSel" aria-label="Comunidad"></select><button id="fcCan" class="chip">Canarias</button></div>
+    <div class="fc-mapwrap"><div id="fcMap" aria-label="Mapa de previsión"></div><div id="fcStatus" class="status"></div></div>
+    <div class="fc-bar"><button id="fcDaily" class="chip" aria-pressed="false">Día</button><input type="range" id="fcHour" min="0" max="23" value="12" aria-label="Hora"><span id="fcHourTxt">12:00</span></div>
+    <div id="fcDetail" class="fc-detail" hidden></div>
+  </section>
   <section id="tab-info" class="tab">
     <div class="page">
       <h1>Información</h1>
@@ -58,6 +65,7 @@
 <nav class="tabs">
   <button data-tab="mapa" class="on">🗺️<span>Mapa</span></button>
   <button data-tab="alertas">⚠️<span>Alertas <b id="badge" hidden></b></span></button>
+  <button data-tab="prevision"><svg class="gl" width="22" height="22" viewBox="-1 -1 2 2" aria-hidden="true"><path d="M-0.2,-0.2L0.2,-0.2C0.8,-0.2 0.8,-0.8 0.25,-0.8C0.2,-1.2 -0.5,-1.2 -0.55,-0.7C-1,-0.7 -1,-0.2 -0.2,-0.2Z" transform="translate(0.05,0.35)" fill="none" stroke="currentColor" stroke-width=".18"/><circle cx="0.55" cy="-0.45" r="0.28" fill="none" stroke="currentColor" stroke-width=".18"/></svg><span>Previsión</span></button>
   <button data-tab="info">ℹ️<span>Info</span></button>
 </nav>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>

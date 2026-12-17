@@ -94,26 +94,26 @@ private class RainTileSource(val host: String, val path: String) :
 /** Tiempo (ms) que se muestra cada fotograma del radar. 700 ms x 1,6 = 1120 ms (60 % más lento). Cambiar aquí para ajustar. */
 const val RADAR_FRAME_MS = 1120L
 
-private const val ATTRIBUTION = "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors"
-private class EsriGray(style: String) : OnlineTileSourceBase(
+internal const val ATTRIBUTION = "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors"
+internal class EsriGray(style: String) : OnlineTileSourceBase(
     "Esri_$style", 0, 16, 256, ".png", arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/$style/MapServer/tile/"), ATTRIBUTION,
 ) {
     override fun getTileURLString(i: Long) =
         "${baseUrl}${MapTileIndex.getZoom(i)}/${MapTileIndex.getY(i)}/${MapTileIndex.getX(i)}"
 }
-private val CARTO_LIGHT by lazy { EsriGray("World_Light_Gray_Base") }
-private val CARTO_DARK by lazy { EsriGray("World_Dark_Gray_Base") }
+internal val CARTO_LIGHT by lazy { EsriGray("World_Light_Gray_Base") }
+internal val CARTO_DARK by lazy { EsriGray("World_Dark_Gray_Base") }
 
 /** España peninsular + Baleares + Canarias, y límite de desplazamiento. */
 /** Canarias queda accesible desplazando el mapa (dentro de SCROLL_LIMIT). */
-private val SPAIN_VIEW = BoundingBox(44.0, 4.8, 35.6, -9.8)
-private val SCROLL_LIMIT = BoundingBox(58.0, 12.0, 22.0, -24.0)
-private const val MIN_ZOOM = 4.0
-private const val MAX_ZOOM = 13.0
+internal val SPAIN_VIEW = BoundingBox(44.0, 4.8, 35.6, -9.8)
+internal val SCROLL_LIMIT = BoundingBox(58.0, 12.0, 22.0, -24.0)
+internal const val MIN_ZOOM = 4.0
+internal const val MAX_ZOOM = 13.0
 /** Por encima de este zoom el radar (tiles nativos hasta z7) se ve demasiado borroso: se oculta. */
 private const val RADAR_MAX_VISIBLE_ZOOM = 9.5
 /** Zoom máximo al encuadrar una comunidad (Ceuta/Melilla son diminutas). */
-private const val COMMUNITY_MAX_ZOOM = 9.0
+internal const val COMMUNITY_MAX_ZOOM = 9.0
 
 /**
  * Dibuja marcadores circulares con etiqueta en un único overlay (un solo draw, sin asignaciones por dot).

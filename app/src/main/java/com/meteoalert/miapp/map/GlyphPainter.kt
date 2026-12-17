@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Region
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -17,6 +18,7 @@ internal object GlyphPainter {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; isFakeBoldText = true }
     private val p = Path()
+    private val clip = Path()
     private val rf = RectF()
 
     /** [key] ya normalizado. */
@@ -30,17 +32,48 @@ internal object GlyphPainter {
         fun dot(ux: Float, uy: Float, ur: Float) = c.drawCircle(x(ux), y(uy), ur * r, fill)
 
         /** Contorno de nube de ancho ~1,7 s centrada en (ox, oy). */
-        fun cloud(ox: Float, oy: Float, s: Float) {
+        fun cloudPath(pp: Path, ox: Float, oy: Float, s: Float) {
             fun px(u: Float) = x(ox + u * s)
             fun py(v: Float) = y(oy + v * s)
-            p.rewind()
-            p.moveTo(px(-0.5f), py(0.35f))
-            p.lineTo(px(0.55f), py(0.35f))
-            p.cubicTo(px(1.0f), py(0.35f), px(1.0f), py(-0.2f), px(0.58f), py(-0.2f))
-            p.cubicTo(px(0.55f), py(-0.75f), px(-0.1f), py(-0.85f), px(-0.2f), py(-0.35f))
-            p.cubicTo(px(-0.75f), py(-0.45f), px(-0.95f), py(0.35f), px(-0.5f), py(0.35f))
-            p.close()
+            pp.rewind()
+            pp.moveTo(px(-0.5f), py(0.35f))
+            pp.lineTo(px(0.55f), py(0.35f))
+            pp.cubicTo(px(1.0f), py(0.35f), px(1.0f), py(-0.2f), px(0.58f), py(-0.2f))
+            pp.cubicTo(px(0.55f), py(-0.75f), px(-0.1f), py(-0.85f), px(-0.2f), py(-0.35f))
+            pp.cubicTo(px(-0.75f), py(-0.45f), px(-0.95f), py(0.35f), px(-0.5f), py(0.35f))
+            pp.close()
+        }
+        fun cloud(ox: Float, oy: Float, s: Float) {
+            cloudPath(p, ox, oy, s)
             c.drawPath(p, line)
+        }
+        /** Dibuja [body] SIN la zona cubierta por una nube (ox, oy, s): lo que queda «detrás» de ella. */
+        fun behindCloud(ox: Float, oy: Float, s: Float, body: () -> Unit) {
+            cloudPath(clip, ox, oy, s)
+            c.save()
+            @Suppress("DEPRECATION") c.clipPath(clip, Region.Op.DIFFERENCE)
+            body()
+            c.restore()
+        }
+        fun sun(ox: Float, oy: Float, s: Float) {
+            c.drawCircle(x(ox), y(oy), 0.38f * s * r, line)
+            for (i in 0 until 8) {
+                val a = Math.toRadians(i * 45.0)
+                seg(ox + cos(a).toFloat() * 0.68f * s, oy + sin(a).toFloat() * 0.68f * s, ox + cos(a).toFloat() * 0.98f * s, oy + sin(a).toFloat() * 0.98f * s)
+            }
+        }
+        /** Luna creciente de radio ~0,8 s. */
+        fun moon(ox: Float, oy: Float, s: Float) {
+            val big = Path().apply { addCircle(x(ox), y(oy), 0.8f * s * r, Path.Direction.CW) }
+            val cut = Path().apply { addCircle(x(ox + 0.5f * s), y(oy - 0.35f * s), 0.68f * s * r, Path.Direction.CW) }
+            big.op(cut, Path.Op.DIFFERENCE)
+            c.drawPath(big, line)
+        }
+        fun drop(ux: Float, uy: Float) = seg(ux + 0.1f, uy, ux - 0.1f, uy + 0.4f)
+        fun flake(ux: Float, uy: Float) {
+            val k = 0.17f
+            seg(ux - k, uy, ux + k, uy); seg(ux, uy - k, ux, uy + k)
+            seg(ux - k * 0.7f, uy - k * 0.7f, ux + k * 0.7f, uy + k * 0.7f); seg(ux - k * 0.7f, uy + k * 0.7f, ux + k * 0.7f, uy - k * 0.7f)
         }
         fun wave(yy: Float, x0: Float = -0.9f, x1: Float = 0.9f) {
             p.rewind()
@@ -54,11 +87,38 @@ internal object GlyphPainter {
         }
 
         when (key) {
-            "RAIN" -> { // nube + gotas
+            "W_MOON" -> moon(0f, 0f, 1.05f)
+            "W_PARTLY" -> {
+                behindCloud(-0.1f, 0.3f, 0.85f) { sun(0.38f, -0.42f, 0.8f) }
+                cloud(-0.1f, 0.3f, 0.85f)
+            }
+            "W_PARTLY_NIGHT" -> {
+                behindCloud(-0.1f, 0.3f, 0.85f) { moon(0.3f, -0.4f, 0.7f) }
+                cloud(-0.1f, 0.3f, 0.85f)
+            }
+            "W_CLOUDY" -> cloud(0f, 0.1f, 1.0f)
+            "W_OVERCAST" -> {
+                behindCloud(-0.2f, 0.4f, 0.8f) { cloud(0.3f, -0.15f, 0.6f) }
+                cloud(-0.2f, 0.4f, 0.8f)
+            }
+            "W_SHOWER" -> {
+                behindCloud(-0.1f, 0.0f, 0.8f) { sun(0.45f, -0.55f, 0.6f) }
+                cloud(-0.1f, 0.0f, 0.8f)
+                drop(-0.5f, 0.6f); drop(-0.05f, 0.6f); drop(0.4f, 0.6f)
+            }
+            "W_SNOW" -> {
+                cloud(0f, -0.4f, 0.95f)
+                flake(-0.5f, 0.7f); flake(0f, 0.8f); flake(0.5f, 0.7f)
+            }
+            "W_SLEET" -> {
+                cloud(0f, -0.4f, 0.95f)
+                drop(-0.5f, 0.5f); flake(0f, 0.75f); drop(0.4f, 0.5f)
+            }
+            "RAIN", "W_RAIN" -> { // nube + gotas
                 cloud(0f, -0.4f, 0.95f)
                 for (i in -1..1) seg(i * 0.5f + 0.1f, 0.55f, i * 0.5f - 0.1f, 0.95f)
             }
-            "STORM" -> { // nube + rayo relleno
+            "STORM", "W_STORM" -> { // nube + rayo relleno
                 cloud(0f, -0.45f, 0.95f)
                 p.rewind()
                 p.moveTo(x(0.12f), y(0.2f)); p.lineTo(x(-0.3f), y(0.7f)); p.lineTo(x(0f), y(0.7f))
@@ -72,7 +132,7 @@ internal object GlyphPainter {
                 p.cubicTo(x(1.1f), y(0.0f), x(1.0f), y(0.65f), x(0.5f), y(0.5f)); c.drawPath(p, line)
                 seg(-0.95f, 0.55f, -0.1f, 0.55f)
             }
-            "FOG" -> { // nube pequeña + capas horizontales
+            "FOG", "W_FOG" -> { // nube pequeña + capas horizontales
                 cloud(0f, -0.5f, 0.8f)
                 seg(-0.85f, 0.35f, 0.85f, 0.35f); seg(-0.55f, 0.8f, 0.85f, 0.8f)
             }
@@ -112,7 +172,7 @@ internal object GlyphPainter {
                 seg(0f, -0.1f, 0f, 0.5f)
                 seg(0.5f, -0.7f, 0.85f, -0.7f); seg(0.5f, -0.3f, 0.85f, -0.3f); seg(0.5f, 0.1f, 0.85f, 0.1f)
             }
-            "HEAT" -> { // sol
+            "HEAT", "W_CLEAR" -> { // sol
                 c.drawCircle(x(0f), y(0f), 0.38f * r, line)
                 for (i in 0 until 8) {
                     val a = Math.toRadians(i * 45.0)
