@@ -3,7 +3,7 @@ import { TYPES, SEV, ADVICE, normType, iconOrder, iconLabel } from './rules.js';
 import { COMM, COASTAL_FALLBACK, fetchAll } from './feeds.js';
 const $ = (s) => document.querySelector(s);
 const byId = (id) => COMM.find((c) => c.id === id);
-let alerts = [], filterType = null, query = '', selected = '';
+let alerts = [], hiddenTypes = new Set(), query = '', selected = '';
 
 // ---------- Tema ----------
 const THEMES = ['auto', 'dark', 'light'];
@@ -71,7 +71,7 @@ const sevCls = ['', '', 'o', 'r'];
 const SPLIT_ZOOM = 7; // igual que Android: por debajo, una píldora por comunidad
 const isMarine = (a) => ['WAVES', 'COASTAL'].includes(normType(a.type));
 const typeLabel = (a) => (TYPES[a.type] ? TYPES[a.type][0] : a.type);
-const visible = () => alerts.filter((a) => !filterType || normType(a.type) === filterType);
+const visible = () => alerts.filter((a) => !hiddenTypes.has(normType(a.type)));
 // Alertas marinas siempre en el mar: sin punto -> puntos de CoastalFallback de su comunidad; interior -> se descartan.
 const marinePoints = (a) => (a.lat != null && a.lon != null ? [[a.lat, a.lon]] : COASTAL_FALLBACK[a.comm.id] || []);
 const posOf = (a) => (isMarine(a) ? marinePoints(a)[0] || [a.comm.lat, a.comm.lon] : [a.comm.lat, a.comm.lon]);
@@ -177,12 +177,18 @@ function show(snap) { alerts = flatten(snap.by); officialOk = !!snap.official; l
 
 // ---------- Lista ----------
 const fmtT = (t) => new Date(t).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+let typesOpen = false;
 function renderChips() {
   const types = [...new Set(alerts.map((a) => normType(a.type)))].sort((x, y) => iconOrder(x) - iconOrder(y));
-  if (filterType && !types.includes(filterType)) filterType = null;
-  $('#chips').innerHTML = `<button class="chip ${filterType ? '' : 'on'}" data-t="">Todas</button>` +
-    types.map((t) => `<button class="chip ${filterType === t ? 'on' : ''}" data-t="${t}">${glyph(t, 15)} ${iconLabel(t)}</button>`).join('');
-  $('#chips').querySelectorAll('.chip').forEach((b) => (b.onclick = () => { filterType = b.dataset.t || null; renderChips(); renderList(); drawPins(); }));
+  const cnt = (t) => alerts.filter((a) => normType(a.type) === t).length;
+  const nh = types.filter((t) => hiddenTypes.has(t)).length;
+  $('#chips').innerHTML = `<button class="types-btn ${nh ? 'on' : ''}" id="typesBtn" aria-expanded="${typesOpen}">☰ Tipos${nh ? ` <span class="tb">${nh}</span>` : ''}</button>` +
+    (typesOpen ? `<div class="types-panel">${types.map((t) => `<button class="chip ${hiddenTypes.has(t) ? '' : 'on'}" data-t="${t}">${glyph(t, 15)} ${iconLabel(t)} <small>${cnt(t)}</small></button>`).join('')}${nh ? '<button class="chip" data-all="1">Mostrar todos</button>' : ''}</div>` : '');
+  $('#typesBtn').onclick = () => { typesOpen = !typesOpen; renderChips(); };
+  $('#chips').querySelectorAll('.chip').forEach((b) => (b.onclick = () => {
+    if (b.dataset.all) hiddenTypes.clear(); else { const t = b.dataset.t; hiddenTypes.has(t) ? hiddenTypes.delete(t) : hiddenTypes.add(t); }
+    renderChips(); renderList(); drawPins();
+  }));
 }
 const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 function renderList() {
