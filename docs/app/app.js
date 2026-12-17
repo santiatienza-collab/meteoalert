@@ -1,3 +1,4 @@
+import { glyph } from "./glyphs.js";
 import { evaluate, waves, TYPES, SEV } from './rules.js';
 
 const COMM = [
@@ -88,8 +89,8 @@ function drawPins() {
   alerts.forEach((a) => {
     const [name, emoji] = TYPES[a.type];
     const m = L.marker([a.lat, a.lon], { icon: L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 18],
-      html: `<div class="ma-pin ${sevCls[a.sev]}" title="${name}">${emoji}</div>` }), zIndexOffset: a.sev * 100 }).addTo(pins);
-    m.bindPopup(`<b>${emoji} ${a.title}</b> <span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span><br>${a.comm.name}: ${a.detail}<br><span class="muted">${fmtRange(a)}</span><div class="actions"><button class="btn ghost" data-avisos="${a.comm.id}">Ver avisos</button></div>`);
+      html: `<div class="ma-pin ${sevCls[a.sev]}" title="${name}">${glyph(a.type, 22)}</div>` }), zIndexOffset: a.sev * 100 }).addTo(pins);
+    m.bindPopup(`<b>${glyph(a.type, 16)} ${a.title}</b> <span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span><br>${a.comm.name}: ${a.detail}<br><span class="muted">${fmtRange(a)}</span><div class="actions"><button class="btn ghost" data-avisos="${a.comm.id}">Ver avisos</button></div>`);
   });
 }
 map.on('popupopen', (e) => {
@@ -187,7 +188,7 @@ const fmtRange = (a) => `${fmtT(a.start)} – ${fmtT(a.end)}`;
 function renderChips() {
   const types = [...new Set(alerts.map((a) => a.type))];
   $('#chips').innerHTML = `<button class="chip ${filterType ? '' : 'on'}" data-t="">Todas</button>` +
-    types.map((t) => `<button class="chip ${filterType === t ? 'on' : ''}" data-t="${t}">${TYPES[t][1]} ${TYPES[t][0]}</button>`).join('');
+    types.map((t) => `<button class="chip ${filterType === t ? 'on' : ''}" data-t="${t}">${glyph(t, 15)} ${TYPES[t][0]}</button>`).join('');
   $('#chips').querySelectorAll('.chip').forEach((b) => (b.onclick = () => { filterType = b.dataset.t || null; renderChips(); renderList(); }));
 }
 function renderList() {
@@ -196,7 +197,7 @@ function renderList() {
   const n = alerts.length;
   const bd = $('#badge'); bd.hidden = !n; bd.textContent = n;
   $('#sum').textContent = n ? `${list.length} de ${n} alertas calculadas (previsión 48 h)` : 'Cargando…';
-  $('#list').innerHTML = list.length ? list.map((a, i) => `<div class="card alert ${sevCls[a.sev]}"><div class="ico">${TYPES[a.type][1]}</div><div class="body">
+  $('#list').innerHTML = list.length ? list.map((a, i) => `<div class="card alert ${sevCls[a.sev]}"><div class="ico ${sevCls[a.sev]}">${glyph(a.type, 26)}</div><div class="body">
     <h3>${a.title}<span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span></h3><div>${a.comm.name} · ${a.detail}</div><div class="muted">${fmtRange(a)}</div>
     <div class="actions"><button class="btn" data-map="${alerts.indexOf(a)}">Ver en mapa</button><button class="btn ghost" data-com="${a.comm.id}">Ver avisos</button></div></div></div>`).join('')
     : '<p class="muted">No hay alertas con estos filtros. 🌤️</p>';

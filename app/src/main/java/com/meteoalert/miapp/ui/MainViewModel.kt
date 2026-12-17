@@ -72,7 +72,7 @@ class MainViewModel(
         viewModelScope.launch {
             val alerts = withContext(io) { runCatching { loadAlerts(force) }.getOrNull() }
             val temps = withContext(io) { runCatching { loadTemps(force) }.getOrNull() }
-            val forecast = withContext(io) { runCatching { loadForecast(force) }.getOrNull() }?.toGrid()
+            val forecast: ForecastGrid? = null
             _state.update { s ->
                 s.copy(
                     refreshing = false,
