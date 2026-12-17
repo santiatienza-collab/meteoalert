@@ -2,7 +2,7 @@
     <string name="app_name">Meteoalert</string>
     <string name="tab_map">Mapa</string>
     <string name="tab_alerts">Alertas</string>
-    <string name="tab_forecast">Previsión</string>
+    <string name="tab_forecast">Tiempo</string>
     <string name="forecast_loading">Cargando previsión…</string>
     <string name="forecast_day_btn">Día</string>
     <string name="forecast_day_summary">Resumen</string>
