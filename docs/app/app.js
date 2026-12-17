@@ -73,7 +73,7 @@ const sel = $('#ccaaSel');
 sel.innerHTML = '<option value="">Toda España</option>' + COMM.map((c) => `<option value="${c.id}">${c.name}</option>`).join('');
 sel.onchange = () => selectComm(sel.value);
 function selectComm(id) {
-  selected = id; sel.value = id;
+  selected = id; sel.value = id; if (alerts.length) drawPins();
   if (ccaaLayer) {
     ccaaLayer.setStyle(ccaaStyle);
     if (!id) map.flyTo([40.2, -3.7], 5);
@@ -84,15 +84,41 @@ function selectComm(id) {
 // Alertas en el mapa
 const pins = L.layerGroup().addTo(map);
 const sevCls = ['', '', 'o', 'r'];
+const sevOrder = ['', 'y', 'o', 'r'];
+const SPLIT_ZOOM = 7; // igual que Android: por debajo, una píldora por comunidad
+function popupHtml(a) {
+  return `<b>${glyph(a.type, 14)} ${a.title}</b> <span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span><br>${a.comm.name}: ${a.detail}<br><span class="muted">${fmtRange(a)}</span><div class="actions"><button class="btn ghost" data-avisos="${a.comm.id}">Ver avisos</button></div>`;
+}
 function drawPins() {
   pins.clearLayers();
-  alerts.forEach((a) => {
-    const [name, emoji] = TYPES[a.type];
-    const m = L.marker([a.lat, a.lon], { icon: L.divIcon({ className: '', iconSize: [40, 40], iconAnchor: [20, 20],
-      html: `<div class="ma-pin ${sevCls[a.sev]}" title="${name}">${glyph(a.type, 24)}</div>` }), zIndexOffset: a.sev * 100 }).addTo(pins);
-    m.bindPopup(`<b>${glyph(a.type, 16)} ${a.title}</b> <span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span><br>${a.comm.name}: ${a.detail}<br><span class="muted">${fmtRange(a)}</span><div class="actions"><button class="btn ghost" data-avisos="${a.comm.id}">Ver avisos</button></div>`);
-  });
+  const sorted = [...alerts].sort((x, y) => x.sev - y.sev); // lo grave queda encima
+  const sea = sorted.filter((a) => a.type === 'WAVES');
+  const land = sorted.filter((a) => a.type !== 'WAVES');
+  const loose = map.getZoom() >= SPLIT_ZOOM || selected;
+  const add = (lat, lon, html, w, h, a, z) => L.marker([lat, lon], { icon: L.divIcon({ className: '', iconSize: [w, h], iconAnchor: [w / 2, h / 2], html }), zIndexOffset: z })
+    .addTo(pins).bindPopup(popupHtml(a));
+  sea.forEach((a) => add(a.lat, a.lon, `<div class="ma-pin ma-sea ${sevCls[a.sev]}" title="${TYPES[a.type][0]}">${glyph(a.type, 20)}</div>`, 30, 30, a, a.sev * 100));
+  if (loose) {
+    const per = {};
+    land.forEach((a) => {
+      const k = a.comm.id, i = (per[k] = (per[k] || 0) + 1) - 1, cnt = land.filter((x) => x.comm.id === k).length;
+      const off = (i - (cnt - 1) / 2) * 34; // fila horizontal como en Android
+      const m = add(a.lat, a.lon, `<div class="ma-pin ${sevCls[a.sev]}" title="${TYPES[a.type][0]}">${glyph(a.type, 20)}</div>`, 30, 30, a, a.sev * 100);
+      m.getElement()?.style.setProperty('margin-left', off + 'px');
+    });
+  } else {
+    const groups = new Map();
+    land.forEach((a) => groups.set(a.comm.id, [...(groups.get(a.comm.id) || []), a]));
+    groups.forEach((items) => {
+      const top = items.reduce((p, q) => (q.sev > p.sev ? q : p));
+      const shown = items.slice(-3).reverse(), extra = items.length - shown.length;
+      const w = 8 + shown.length * 22 + (extra > 0 ? 22 : 0);
+      const html = `<div class="ma-pill ${sevCls[top.sev]}" style="width:${w}px">${shown.map((x) => glyph(x.type, 20)).join('')}${extra > 0 ? `<b>+${extra}</b>` : ''}</div>`;
+      add(top.lat, top.lon, html, w, 28, top, top.sev * 100);
+    });
+  }
 }
+map.on('zoomend', () => alerts.length && drawPins());
 map.on('popupopen', (e) => {
   const b = e.popup.getElement().querySelector('[data-avisos]');
   if (b) b.onclick = () => { map.closePopup(); query = byId(b.dataset.avisos).name; $('#search').value = query; renderList(); showTab('alertas'); };
@@ -197,7 +223,7 @@ function renderList() {
   const n = alerts.length;
   const bd = $('#badge'); bd.hidden = !n; bd.textContent = n;
   $('#sum').textContent = n ? `${list.length} de ${n} alertas calculadas (previsión 48 h)` : 'Cargando…';
-  $('#list').innerHTML = list.length ? list.map((a, i) => `<div class="card alert ${sevCls[a.sev]}"><div class="ico ${sevCls[a.sev]}">${glyph(a.type, 26)}</div><div class="body">
+  $('#list').innerHTML = list.length ? list.map((a, i) => `<div class="card alert ${sevCls[a.sev]}"><div class="ico ${sevCls[a.sev]}">${glyph(a.type, 22)}</div><div class="body">
     <h3>${a.title}<span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span></h3><div>${a.comm.name} · ${a.detail}</div><div class="muted">${fmtRange(a)}</div>
     <div class="actions"><button class="btn" data-map="${alerts.indexOf(a)}">Ver en mapa</button><button class="btn ghost" data-com="${a.comm.id}">Ver avisos</button></div></div></div>`).join('')
     : '<p class="muted">No hay alertas con estos filtros. 🌤️</p>';

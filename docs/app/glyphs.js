@@ -54,5 +54,5 @@ const G = {
 /** SVG inline del icono [key] a [px] píxeles, color = currentColor. */
 export function glyph(key, px = 22) {
   const g = (G[key] || (() => `<text x="0" y=".6" text-anchor="middle" font-size="1.7" font-weight="700" fill="currentColor">!</text>`))();
-  return `<svg class="gl" width="${px}" height="${px}" viewBox="-1.15 -1.15 2.3 2.3" aria-hidden="true">${g}</svg>`;
+  return `<svg class="gl" width="${px}" height="${px}" viewBox="-1 -1 2 2" overflow="visible" aria-hidden="true">${g}</svg>`;
 }
