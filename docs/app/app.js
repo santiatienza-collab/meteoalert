@@ -133,18 +133,37 @@ function radarLayer(i) {
       const t = ev.tile; t._try = (t._try || 0) + 1;
       if (t._try <= 3) setTimeout(() => { const u = t.src.split('?')[0]; t.src = u + '?r=' + t._try; }, 800 * t._try);
     });
+    l.on('load', () => { l._loaded = true; });
     l.addTo(radarGroup); radarLayers[i] = l;
   }
   return radarLayers[i];
 }
+let radarRetry = null;
+// El índice de RainViewer se refresca cada 5 min (los fotogramas antiguos caducan en su servidor) y se reintenta si falla.
 async function loadRadar() {
+  clearTimeout(radarRetry);
   try {
-    const j = await (await fetch('https://api.rainviewer.com/public/weather-maps.json')).json();
-    frames = j.radar.past; radarHost = j.host; radarLayers = [];
-    const r = $('#radarRange'); r.max = frames.length - 1; r.value = r.max;
-    showFrame(frames.length - 1);
-  } catch { status('Radar no disponible'); }
+    const r0 = await fetch('https://api.rainviewer.com/public/weather-maps.json', { cache: 'no-store' });
+    if (!r0.ok) throw new Error(r0.status);
+    const j = await r0.json();
+    const past = j.radar && j.radar.past;
+    if (!past || !past.length) throw new Error('sin fotogramas');
+    const sameIndex = frames.length && frames[frames.length - 1].path === past[past.length - 1].path;
+    if (!sameIndex) {
+      const wasLast = !frames.length || radarIdx >= frames.length - 1;
+      radarGroup.clearLayers(); radarLayers = [];
+      frames = past; radarHost = j.host;
+      const r = $('#radarRange'); r.max = frames.length - 1;
+      showFrame(wasLast ? frames.length - 1 : Math.min(radarIdx, frames.length - 1));
+    }
+    if (document.getElementById('mapStatus').textContent === 'Radar no disponible, reintentando…') status('');
+    radarRetry = setTimeout(loadRadar, 5 * 60_000);
+  } catch {
+    if (!frames.length) status('Radar no disponible, reintentando…');
+    radarRetry = setTimeout(loadRadar, 30_000);
+  }
 }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadRadar(); });
 function showFrame(i) {
   radarIdx = i;
   radarLayer(i);
@@ -158,7 +177,12 @@ function stop() { clearInterval(timer); timer = null; $('#playBtn').textContent 
 $('#playBtn').onclick = () => {
   if (timer) return stop();
   $('#playBtn').textContent = '⏸';
-  timer = setInterval(() => showFrame((radarIdx + 1) % frames.length), 1120);
+  let waited = 0;
+  timer = setInterval(() => {
+    const nx = (radarIdx + 1) % frames.length, l = radarLayer(nx);
+    if (l && !l._loaded && waited < 2) { waited++; return; } // espera a que carguen sus teselas (evita destellos en blanco)
+    waited = 0; showFrame(nx);
+  }, 1120);
 };
 $('#chkRadar').onchange = (e) => {
   $('#radarBar').style.display = e.target.checked ? '' : 'none';
