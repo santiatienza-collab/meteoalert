@@ -88,8 +88,8 @@ function drawPins() {
   pins.clearLayers();
   alerts.forEach((a) => {
     const [name, emoji] = TYPES[a.type];
-    const m = L.marker([a.lat, a.lon], { icon: L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 18],
-      html: `<div class="ma-pin ${sevCls[a.sev]}" title="${name}">${glyph(a.type, 22)}</div>` }), zIndexOffset: a.sev * 100 }).addTo(pins);
+    const m = L.marker([a.lat, a.lon], { icon: L.divIcon({ className: '', iconSize: [40, 40], iconAnchor: [20, 20],
+      html: `<div class="ma-pin ${sevCls[a.sev]}" title="${name}">${glyph(a.type, 24)}</div>` }), zIndexOffset: a.sev * 100 }).addTo(pins);
     m.bindPopup(`<b>${glyph(a.type, 16)} ${a.title}</b> <span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span><br>${a.comm.name}: ${a.detail}<br><span class="muted">${fmtRange(a)}</span><div class="actions"><button class="btn ghost" data-avisos="${a.comm.id}">Ver avisos</button></div>`);
   });
 }

@@ -1,4 +1,4 @@
-const CACHE = 'meteoalert-app-v2';
+const CACHE = 'meteoalert-app-v3';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'rules.js', 'glyphs.js', 'manifest.webmanifest', 'ccaa.geojson', 'icon-192.png', 'icon-512.png', '../assets/jost.ttf',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'];
 
