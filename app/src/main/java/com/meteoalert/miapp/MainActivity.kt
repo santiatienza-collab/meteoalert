@@ -22,6 +22,10 @@ import com.meteoalert.miapp.ui.theme.MeteoalertTheme
 
 class MainActivity : ComponentActivity() {
     private var deepLinkKey by mutableStateOf<String?>(null)
+    private val reviewPrompt by lazy { ReviewPrompt(this) }
+
+    override fun onStart() { super.onStart(); reviewPrompt.onStart() }
+    override fun onStop() { reviewPrompt.onStop(); super.onStop() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
