@@ -31,6 +31,9 @@ header .wrap{display:flex;align-items:center;justify-content:space-between;heigh
 nav{display:flex;gap:22px;font-size:14px}
 nav a{color:var(--mute)}
 nav a:hover{color:var(--ink);text-decoration:none}
+.tab-app{margin-left:auto;background:#ffc83d;color:#1a1206;font-weight:600;font-size:14px;padding:8px 16px;border-radius:99px;white-space:nowrap}
+.tab-app:hover{text-decoration:none;filter:brightness(1.08)}
+nav{margin-left:auto}nav+.tab-app{margin-left:22px}
 
 /* Héroe */
 .hero{background:radial-gradient(1000px 500px at 80% -10%,#16325c 0%,transparent 60%),var(--bg);padding:72px 0 40px}
@@ -108,8 +111,8 @@ footer ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px
       <a href="#avisos">Avisos</a>
       <a href="#capturas">Capturas</a>
       <a href="#fuentes">Fuentes</a>
-      <a href="app/">Web app</a>
     </nav>
+    <a class="tab-app" href="app/">Abrir web app &rarr;</a>
   </div>
 </header>
 
