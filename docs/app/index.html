@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Meteoalert · App</title>
+<meta name="theme-color" content="#0a1626">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icon-192.png" alt="" width="28" height="28"><span>METEOALERT</span></div>
+  <button id="btnTheme" class="icon-btn" aria-label="Cambiar tema" title="Tema: auto / oscuro / claro">◐</button>
+</header>
+<main>
+  <section id="tab-mapa" class="tab active">
+    <div id="map" aria-label="Mapa"></div>
+    <div class="map-ui top-ui">
+      <select id="ccaaSel" aria-label="Comunidad"></select>
+      <label class="chk"><input type="checkbox" id="chkAlerts" checked> Avisos</label>
+      <label class="chk"><input type="checkbox" id="chkRadar" checked> Radar</label>
+    </div>
+    <div class="map-ui radar-bar" id="radarBar">
+      <button id="playBtn" class="icon-btn" aria-label="Reproducir">▶</button>
+      <input type="range" id="radarRange" min="0" max="0" value="0" aria-label="Tiempo del radar">
+      <span id="radarTime">--:--</span>
+    </div>
+    <div id="mapStatus" class="status"></div>
+  </section>
+  <section id="tab-alertas" class="tab">
+    <div class="page">
+      <h1>Alertas</h1>
+      <input id="search" type="search" placeholder="Buscar comunidad…" aria-label="Buscar comunidad">
+      <div id="chips" class="chips"></div>
+      <div id="sum" class="muted"></div>
+      <div id="list"></div>
+    </div>
+  </section>
+  <section id="tab-info" class="tab">
+    <div class="page">
+      <h1>Información</h1>
+      <div class="card"><h3>Niveles</h3>
+        <p><span class="dot y"></span>Amarillo: riesgo bajo, estar atento.<br><span class="dot o"></span>Naranja: riesgo importante.<br><span class="dot r"></span>Rojo: riesgo extremo.</p></div>
+      <div class="card"><h3>Fuentes</h3>
+        <p>Previsión, oleaje y calidad del aire: <a href="https://open-meteo.com/">Open-Meteo</a>. Radar: <a href="https://www.rainviewer.com/">RainViewer</a>. Mapa: Esri / OpenStreetMap. Límites: IGN (CC-BY 4.0).</p>
+        <p class="muted">Los avisos oficiales de MeteoAlarm/AEMET no se pueden consultar desde el navegador (el servidor no permite CORS). Aquí las alertas son <b>calculadas</b> a partir de la previsión y no sustituyen a los avisos oficiales: consulta <a href="https://www.aemet.es/es/eltiempo/prediccion/avisos">AEMET</a>. La app Android sí fusiona ambas fuentes.</p></div>
+      <div class="card"><h3>Aplicación</h3>
+        <p>Cambia el tema con el botón ◐ de la cabecera (auto / oscuro / claro).</p>
+        <button id="installBtn" class="btn" hidden>Instalar app</button>
+        <p><a href="../">Web del proyecto</a></p></div>
+    </div>
+  </section>
+</main>
+<nav class="tabs">
+  <button data-tab="mapa" class="on">🗺️<span>Mapa</span></button>
+  <button data-tab="alertas">⚠️<span>Alertas <b id="badge" hidden></b></span></button>
+  <button data-tab="info">ℹ️<span>Info</span></button>
+</nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
