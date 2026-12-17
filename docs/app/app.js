@@ -158,7 +158,7 @@ function status(t) { const s = $('#mapStatus'); s.textContent = t; s.classList.t
 
 // ---------- Datos Open-Meteo ----------
 const col = (arr, k) => arr.map((x) => x.hourly[k]);
-async function getJson(u) { const r = await fetch(u); if (!r.ok) throw new Error(u); const j = await r.json(); return Array.isArray(j) ? j : [j]; }
+async function getJson(u) { const r = await fetch(u); if (!r.ok) throw Object.assign(new Error(u), { http: r.status }); const j = await r.json(); return Array.isArray(j) ? j : [j]; }
 const sliceFrom = (arr, i) => (arr || []).slice(i);
 function nowIndex(loc) {
   const now = new Date(Date.now() + (loc.utc_offset_seconds || 0) * 1000).toISOString().slice(0, 13);
@@ -194,15 +194,24 @@ async function computeAlerts() {
     const k = a.comm.id; if (seen.has(k)) return false; seen.set(k, 1); return true;
   });
 }
+let retryTimer = null;
 async function loadAlerts() {
+  clearTimeout(retryTimer);
+  let cache = null;
+  try { cache = JSON.parse(localStorage.getItem('ma-alerts')); } catch {}
+  // Caché fresca (20 min): no se vuelve a pedir, para no agotar el límite gratuito de Open-Meteo.
+  if (cache && Date.now() - cache.t < 20 * 60_000) { alerts = cache.data; status(''); drawPins(); renderChips(); renderList(); return; }
   status('Cargando alertas…');
   let data = null;
   try {
     data = await computeAlerts();
     localStorage.setItem('ma-alerts', JSON.stringify({ t: Date.now(), data }));
     status('');
-  } catch {
-    try { data = JSON.parse(localStorage.getItem('ma-alerts')).data; status('Sin conexión: datos guardados'); } catch { status('No se pudieron cargar las alertas'); }
+  } catch (e) {
+    const limit = e && e.http === 429;
+    if (cache) { data = cache.data; status(limit ? 'Servidor de datos saturado: se muestran los últimos avisos guardados' : navigator.onLine ? 'No se pudo actualizar: se muestran los últimos avisos guardados' : 'Sin conexión: avisos guardados'); }
+    else status(limit ? 'Servidor de datos saturado (límite de peticiones). Reintentando en 1 min…' : navigator.onLine ? 'No se pudieron cargar las alertas. Reintentando…' : 'Sin conexión');
+    retryTimer = setTimeout(loadAlerts, limit ? 60_000 : 30_000);
   }
   if (data) { alerts = data; drawPins(); renderChips(); renderList(); }
   else { renderList(); }
