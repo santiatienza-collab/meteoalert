@@ -120,18 +120,33 @@ $('#chkAlerts').onchange = (e) => (e.target.checked ? pins.addTo(map) : map.remo
 // Radar RainViewer
 let frames = [], radarLayers = [], radarIdx = 0, timer = null;
 const radarGroup = L.layerGroup().addTo(map);
+let radarHost = '';
+// Las capas se crean bajo demanda (la actual y la siguiente): pedir las 13 a la vez provoca 429 de RainViewer y huecos en el radar.
+function radarLayer(i) {
+  if (!frames[i]) return null;
+  if (!radarLayers[i]) {
+    const l = L.tileLayer(`${radarHost}${frames[i].path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: 0, maxNativeZoom: 7, maxZoom: 12, zIndex: 300, keepBuffer: 2 });
+    l.on('tileerror', (ev) => { // reintenta el tile (429 / red) hasta 3 veces con espera creciente
+      const t = ev.tile; t._try = (t._try || 0) + 1;
+      if (t._try <= 3) setTimeout(() => { const u = t.src.split('?')[0]; t.src = u + '?r=' + t._try; }, 800 * t._try);
+    });
+    l.addTo(radarGroup); radarLayers[i] = l;
+  }
+  return radarLayers[i];
+}
 async function loadRadar() {
   try {
     const j = await (await fetch('https://api.rainviewer.com/public/weather-maps.json')).json();
-    frames = j.radar.past;
-    radarLayers = frames.map((f) => L.tileLayer(`${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: 0, maxNativeZoom: 7, maxZoom: 12, zIndex: 300 }).addTo(radarGroup));
+    frames = j.radar.past; radarHost = j.host; radarLayers = [];
     const r = $('#radarRange'); r.max = frames.length - 1; r.value = r.max;
     showFrame(frames.length - 1);
   } catch { status('Radar no disponible'); }
 }
 function showFrame(i) {
   radarIdx = i;
-  radarLayers.forEach((l, k) => l.setOpacity(k === i ? 0.7 : 0));
+  radarLayer(i);
+  radarLayers.forEach((l, k) => l && l.setOpacity(k === i ? 0.7 : 0));
+  setTimeout(() => radarLayer((i + 1) % frames.length), 600); // precarga escalonada de la siguiente
   $('#radarRange').value = i;
   $('#radarTime').textContent = new Date(frames[i].time * 1000).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
 }

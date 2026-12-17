@@ -487,10 +487,15 @@ fun WeatherMap(
                     map.overlays.add(0, this) // bajo los marcadores
                 }
             }
-            ov.isEnabled = fr.path == cur?.path
+            // Los 2 fotogramas siguientes se mantienen activos y transparentes: así sus teselas ya están cargadas al llegar
+            // (sin huecos al reproducir) y se piden de forma escalonada, no las 13 a la vez (RainViewer responde 429).
+            val isCur = fr.path == cur?.path
+            val ahead = idx + 1 until minOf(idx + 3, f.frames.size)
+            val preload = !isCur && f.frames.indexOf(fr) in ahead
+            ov.isEnabled = isCur || preload
             if (ov.isEnabled) ov.setColorFilter(
                 android.graphics.PorterDuffColorFilter(
-                    ((opacity * 255).toInt() shl 24) or 0xFFFFFF, android.graphics.PorterDuff.Mode.DST_IN,
+                    (((if (isCur) opacity else 0f) * 255).toInt() shl 24) or 0xFFFFFF, android.graphics.PorterDuff.Mode.DST_IN,
                 ),
             )
         }
