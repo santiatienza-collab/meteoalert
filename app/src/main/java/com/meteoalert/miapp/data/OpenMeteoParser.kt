@@ -102,6 +102,8 @@ object OpenMeteoBatch {
      */
     fun assemble(
         forecastBody: String, marineBody: String?, airBody: String?, communities: List<Community> = Communities.all,
+        /** Índice de la localización de aire que corresponde a cada punto (null = mismo índice). */
+        airIndex: List<Int>? = null,
     ): List<HourlyData> {
         val base = OpenMeteoParser.parseForecast(forecastBody, PAST_HOURS, HORIZON)
         fun ser(body: String?, key: String) = body?.let { runCatching { OpenMeteoParser.parseSeries(it, key) }.getOrNull() }
@@ -111,9 +113,10 @@ object OpenMeteoBatch {
         val cells = marineBody?.let { runCatching { OpenMeteoParser.coordinates(it) }.getOrNull() }
         val seaOk = wh != null && sh != null && sp != null && cells != null && wh.size == SeaPoints.flat.size
         return base.mapIndexed { i, h ->
+            val ai = airIndex?.getOrNull(i) ?: i
             var out = h.copy(
-                dust = dust?.getOrNull(i).orEmpty(), aqi = aqi?.getOrNull(i).orEmpty(), pm25 = pm25?.getOrNull(i).orEmpty(),
-                pm10 = pm10?.getOrNull(i).orEmpty(), ozone = o3?.getOrNull(i).orEmpty(),
+                dust = dust?.getOrNull(ai).orEmpty(), aqi = aqi?.getOrNull(ai).orEmpty(), pm25 = pm25?.getOrNull(ai).orEmpty(),
+                pm10 = pm10?.getOrNull(ai).orEmpty(), ozone = o3?.getOrNull(ai).orEmpty(),
             )
             val id = communities.getOrNull(i)?.id
             if (seaOk && id != null) {

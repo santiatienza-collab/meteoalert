@@ -129,7 +129,7 @@ const parseSeries = (body, key) => locations(body).map((o) => series(o, 'hourly'
 const coordinates = (body) => locations(body).map((o) => [Number(o.latitude), Number(o.longitude)]);
 
 /** OpenMeteoBatch.assemble: une prevision + marine + aire (los dos ultimos opcionales). */
-export function assemble(forecastBody, marineBody, airBody, communities = COMM) {
+export function assemble(forecastBody, marineBody, airBody, communities = COMM, airIndex = null) {
   const base = parseForecast(forecastBody, PAST_HOURS, HORIZON);
   const ser = (body, key) => { if (!body) return null; try { return parseSeries(body, key); } catch { return null; } };
   const dust = ser(airBody, 'dust'), aqi = ser(airBody, 'european_aqi'), pm25 = ser(airBody, 'pm2_5'), pm10 = ser(airBody, 'pm10'), o3 = ser(airBody, 'ozone');
@@ -137,7 +137,8 @@ export function assemble(forecastBody, marineBody, airBody, communities = COMM) 
   let cells = null; if (marineBody) { try { cells = coordinates(marineBody); } catch { cells = null; } }
   const seaOk = wh && sh && sp && cells && wh.length === SEA_FLAT.length;
   return base.map((h, i) => {
-    const out = { ...h, dust: (dust && dust[i]) || [], aqi: (aqi && aqi[i]) || [], pm25: (pm25 && pm25[i]) || [], pm10: (pm10 && pm10[i]) || [], ozone: (o3 && o3[i]) || [] };
+    const ai = airIndex ? airIndex[i] : i;
+    const out = { ...h, dust: (dust && dust[ai]) || [], aqi: (aqi && aqi[ai]) || [], pm25: (pm25 && pm25[ai]) || [], pm10: (pm10 && pm10[ai]) || [], ozone: (o3 && o3[ai]) || [] };
     const c = communities[i];
     if (seaOk && c) {
       const idx = SEA_FLAT.map((p, k) => (p[0] === c.id ? k : -1)).filter((k) => k >= 0);
@@ -339,9 +340,9 @@ async function loadZones() {
 }
 
 /** Evalua cada punto (zona) y deja, por comunidad, un aviso por tipo: el mas grave (empate: el que dura mas), con la zona. */
-export function zoneAlerts(forecastBody, marineBody, airBody, zones) {
+export function zoneAlerts(forecastBody, marineBody, airBody, zones, airIndex = null) {
   const points = zones.map((z) => ({ id: z.community, name: z.name, lat: z.lat, lon: z.lon }));
-  const data = assemble(forecastBody, marineBody, airBody, points);
+  const data = assemble(forecastBody, marineBody, airBody, points, airIndex);
   if (data.length !== points.length) throw Object.assign(new Error(`${data.length} puntos, esperados ${points.length}`), { parse: true });
   const res = {};
   for (const id of new Set(points.map((p) => p.id))) {
@@ -363,10 +364,12 @@ export function zoneAlerts(forecastBody, marineBody, airBody, zones) {
 export async function fetchAll(nowMs = Date.now()) {
   const zones = await loadZones();
   const pts = zones.length ? zones : COMM;
+  const airComm = COMM.filter((c) => pts.some((p) => (p.community || p.id) === c.id));
+  const airIndex = pts.map((p) => airComm.findIndex((c) => c.id === (p.community || p.id)));
   const fc = (async () => {
     const base = await getText(forecastUrl(pts), 3, pts.length);
-    const [marine, air] = await Promise.all([getText(marineUrl(), 3, SEA_FLAT.length).catch(() => null), getText(airUrl(pts), 3, pts.length).catch(() => null)]);
-    return zones.length ? zoneAlerts(base, marine, air, zones) : forecastAlerts(base, marine, air);
+    const [marine, air] = await Promise.all([getText(marineUrl(), 3, SEA_FLAT.length).catch(() => null), getText(airUrl(airComm), 3, airComm.length).catch(() => null)]);
+    return zones.length ? zoneAlerts(base, marine, air, zones, airIndex) : forecastAlerts(base, marine, air);
   })();
   const of = officialBody().then((b) => officialAlerts(b, nowMs));
   const [f, o] = await Promise.allSettled([fc, of]);

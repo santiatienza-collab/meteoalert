@@ -117,7 +117,7 @@ fun AlertsScreen(
 
     // Elementos fijos antes de las tarjetas (para saber el índice al desplazar).
     val showNotice = notice != null && (state.data is DataState.Success || notice == NoticeKind.NOTIFS)
-    val headerCount = 1 + (if (showNotice) 1 else 0) + (if (state.data is DataState.Error) 1 else 0) + (if (snap != null) 1 else 0)
+    val headerCount = 2 + (if (showNotice) 1 else 0) + (if (state.data is DataState.Error) 1 else 0) + (if (snap != null) 1 else 0)
 
     // «Ver avisos» desde el mapa: desplaza la lista hasta la comunidad seleccionada (solo si no está a la vista).
     LaunchedEffect(state.scrollPending, rows.size) {
@@ -137,6 +137,7 @@ fun AlertsScreen(
         verticalArrangement = Arrangement.spacedBy(Dimens.gap),
     ) {
         item(key = "hero") { HeroHeader(state, nowMs, onRefresh, onSettings, hPad) }
+        item(key = "local") { LocalAlertsCard(hPad) }
         if (showNotice && notice != null) item(key = "notice") {
             when (notice) {
                 NoticeKind.OFFLINE -> Notice(

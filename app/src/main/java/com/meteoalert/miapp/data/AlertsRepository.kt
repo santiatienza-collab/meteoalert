@@ -34,8 +34,10 @@ class OpenMeteoAlertsFeed(
         val base = get(OpenMeteoBatch.forecastUrl(points), points.size)
         // Fuentes opcionales: si fallan, se evalúa sin ellas. Mar y polvo no necesitan tanta densidad.
         val marine = runCatching { get(OpenMeteoBatch.marineUrl(), SeaPoints.flat.size) }.getOrNull()
-        val air = runCatching { get(OpenMeteoBatch.airUrl(points), points.size) }.getOrNull()
-        val data = OpenMeteoBatch.assemble(base, marine, air, points)
+        val airComm = communities.filter { c -> points.any { it.id == c.id } }
+        val air = runCatching { get(OpenMeteoBatch.airUrl(airComm), airComm.size) }.getOrNull()
+        val airIndex = points.map { p -> airComm.indexOfFirst { it.id == p.id } }
+        val data = OpenMeteoBatch.assemble(base, marine, air, points, airIndex)
         if (data.size != points.size) {
             throw FeedException(FeedError.Parse("${data.size} puntos, esperados ${points.size}"))
         }

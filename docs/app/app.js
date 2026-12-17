@@ -3,6 +3,8 @@ import { glyph } from "./glyphs.js";
 import { TYPES, SEV, ADVICE, normType, iconOrder, iconLabel } from './rules.js';
 import { COMM, COASTAL_FALLBACK, fetchAll } from './feeds.js';
 import * as fc from './forecast.js';
+import * as local from './local.js';
+local.init();
 const $ = (s) => document.querySelector(s);
 const byId = (id) => COMM.find((c) => c.id === id);
 let alerts = [], hiddenTypes = new Set(), query = '', selected = '';
