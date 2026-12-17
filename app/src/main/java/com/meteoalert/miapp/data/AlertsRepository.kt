@@ -12,20 +12,45 @@ interface AlertsFeed {
 class OpenMeteoAlertsFeed(
     private val http: HttpGetter = OkHttpGetter(),
     private val sleep: (Long) -> Unit = { Thread.sleep(it) },
+    /** Puntos de muestreo por comunidad (vacío = solo el centroide de cada comunidad). */
+    private val zones: List<Zone> = Zones.all,
+    private val budget: () -> RequestBudget? = { RequestBudget.shared },
 ) : AlertsFeed {
-    private fun get(url: String) = withRetry(sleep = sleep) { http.get(url) }
+    private fun get(url: String, cost: Int): String {
+        budget()?.acquire(cost)
+        return try { withRetry(sleep = sleep) { http.get(url) }.also { budget()?.record(cost) } }
+        catch (e: FeedException) { if (e.error is FeedError.RateLimited) budget()?.rateLimited(); throw e }
+    }
 
     override fun fetchAlerts(communities: List<Community>): Map<String, List<WeatherAlert>> {
         if (communities.isEmpty()) return emptyMap()
-        val base = get(OpenMeteoBatch.forecastUrl(communities))
-        // Fuentes opcionales: si fallan, se evalúa sin ellas.
-        val marine = runCatching { get(OpenMeteoBatch.marineUrl()) }.getOrNull()
-        val air = runCatching { get(OpenMeteoBatch.airUrl(communities)) }.getOrNull()
-        val data = OpenMeteoBatch.assemble(base, marine, air, communities)
-        if (data.size != communities.size) {
-            throw FeedException(FeedError.Parse("${data.size} puntos, esperados ${communities.size}"))
+        val ids = communities.map { it.id }.toSet()
+        val pts: List<Zone> = zones.filter { it.community in ids }.let { z ->
+            // Comunidades sin zonas definidas conservan su centroide.
+            z + communities.filter { c -> z.none { it.community == c.id } }.map { Zone(it.id, it.id, it.name, it.lat, it.lon) }
+        }.ifEmpty { communities.map { Zone(it.id, it.id, it.name, it.lat, it.lon) } }
+        val single = pts.size == communities.size
+        val points = pts.map { Community(it.community, it.name, it.lat, it.lon) }
+        val base = get(OpenMeteoBatch.forecastUrl(points), points.size)
+        // Fuentes opcionales: si fallan, se evalúa sin ellas. Mar y polvo no necesitan tanta densidad.
+        val marine = runCatching { get(OpenMeteoBatch.marineUrl(), SeaPoints.flat.size) }.getOrNull()
+        val air = runCatching { get(OpenMeteoBatch.airUrl(points), points.size) }.getOrNull()
+        val data = OpenMeteoBatch.assemble(base, marine, air, points)
+        if (data.size != points.size) {
+            throw FeedException(FeedError.Parse("${data.size} puntos, esperados ${points.size}"))
         }
-        return communities.indices.associate { i -> communities[i].id to AlertRules.evaluate(data[i]) }
+        if (single) return communities.indices.associate { i -> communities[i].id to AlertRules.evaluate(data[i]) }
+        return communities.associate { c ->
+            val found = pts.indices.filter { pts[it].community == c.id }
+            val multi = found.size > 1
+            val all = found.flatMap { i ->
+                AlertRules.evaluate(data[i]).map { if (multi && it.type != AlertType.WAVES) it.copy(place = pts[i].name, summary = "${it.summary} · ${pts[i].name}") else it }
+            }
+            // Un aviso por tipo (y por punto de mar): el más grave; empate -> el que dura más.
+            c.id to all.groupBy { Triple(it.type, it.lat, it.lon) }.values.map { g ->
+                g.maxWith(compareBy<WeatherAlert> { it.severity.ordinal }.thenBy { it.endIso })
+            }.sortedByDescending { it.severity.ordinal }
+        }
     }
 }
 
@@ -37,6 +62,7 @@ class AlertsRepository(
     private val clock: () -> Long = System::currentTimeMillis,
     /** Caché en disco para el modo offline tras reiniciar la app (ver [FileAlertsStore]). */
     private val store: AlertsStore? = null,
+    private val budget: () -> RequestBudget? = { null },
 ) {
     @Volatile private var cache: AlertsSnapshot? = null
     private var diskLoaded = false
@@ -55,7 +81,11 @@ class AlertsRepository(
     @Synchronized
     fun getAlerts(force: Boolean = false): AlertsResult {
         val c = lastKnown()
-        if (!force && c != null && clock() - c.fetchedAtMs < ttlMs) return AlertsResult.Success(c, fromCache = true)
+        val b = budget()
+        val age = if (c != null) clock() - c.fetchedAtMs else 0L
+        // Con presupuesto agotado (o 429 reciente) se sirve siempre la caché; si se está gastando, TTL más largo.
+        if (c != null && b != null && b.exhausted()) return AlertsResult.Success(c, fromCache = true)
+        if (!force && c != null && age < ttlMs * (b?.ttlFactor() ?: 1)) return AlertsResult.Success(c, fromCache = true)
         return try {
             val r = feed.fetch(communities)
             val snap = AlertsSnapshot(r.byCommunity, clock(), r.officialAvailable)

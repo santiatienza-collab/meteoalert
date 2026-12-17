@@ -91,7 +91,7 @@ class FeedsTest {
         val urls = mutableListOf<String>()
         val n = Communities.all.size
         val fcJson = "[" + List(n) { fc("20,20,20") }.joinToString(",") + "]"
-        val feed = OpenMeteoAlertsFeed(http = { u -> urls += u; if (u.contains("api.open-meteo")) fcJson else throw FeedException(FeedError.Http(400)) }, sleep = {})
+        val feed = OpenMeteoAlertsFeed(http = { u -> urls += u; if (u.contains("api.open-meteo")) fcJson else throw FeedException(FeedError.Http(400)) }, sleep = {}, zones = emptyList())
         val r = feed.fetchAlerts(Communities.all)
         assertEquals(n, r.size)
         assertEquals(3, urls.count { it.contains("latitude=") && !it.contains("marine") && !it.contains("air") } + 2)

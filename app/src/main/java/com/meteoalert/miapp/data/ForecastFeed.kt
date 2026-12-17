@@ -103,6 +103,7 @@ class ForecastRepository(
     private val minForceGapMs: Long = 60_000L,
     private val clock: () -> Long = System::currentTimeMillis,
     private val file: File? = null,
+    private val budget: () -> RequestBudget? = { null },
 ) {
     @Volatile private var cache: ForecastSnapshot? = null
     private var diskLoaded = false
@@ -123,13 +124,20 @@ class ForecastRepository(
         val c = lastKnown()
         val now = clock()
         if (c != null) {
-            val fresh = now - c.fetchedAtMs < ttlMs
+            val b = budget()
+            if (b != null && b.exhausted()) return ForecastResult.Success(c, fromCache = true)
+            val fresh = now - c.fetchedAtMs < ttlMs * (b?.ttlFactor() ?: 1)
             val tooSoon = lastAttemptMs != 0L && now - lastAttemptMs < minForceGapMs
             if ((!force && fresh) || (force && tooSoon)) return ForecastResult.Success(c, fromCache = true)
         }
         lastAttemptMs = now
         return try {
-            val body = http.get(ForecastUrl.build(communities))
+            val b = budget()
+            b?.acquire(communities.size)
+            val body = try { http.get(ForecastUrl.build(communities)) } catch (e: FeedException) {
+                if (e.error is FeedError.RateLimited) b?.rateLimited(); throw e
+            }
+            b?.record(communities.size)
             val snap = ForecastSnapshot(ForecastParser.parse(body, communities), now)
             cache = snap
             runCatching { saveDisk(body, now) }

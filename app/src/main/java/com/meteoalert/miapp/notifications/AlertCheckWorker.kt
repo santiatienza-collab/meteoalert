@@ -29,7 +29,7 @@ class AlertCheckWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, par
         val community = Communities.byId(id) ?: return Result.success()
         if (!AlertNotifier.hasPermission(ctx)) return Result.success()
         if (!ctx.getSharedPreferences(UI_PREFS, Context.MODE_PRIVATE).getBoolean("notifs_enabled", true)) return Result.success()
-        val snap = when (val r = AlertsRepository(store = FileAlertsStore(File(ctx.cacheDir, "alerts.json"))).getAlerts(force = true)) {
+        val snap = when (val r = AlertsRepository(store = FileAlertsStore(File(ctx.cacheDir, "alerts.json")), budget = { com.meteoalert.miapp.data.RequestBudget.shared }).getAlerts(force = true)) {
             is AlertsResult.Success -> r.data
             is AlertsResult.Error -> return Result.retry()
         }

@@ -63,6 +63,8 @@ data class WeatherAlert(
     /** Ubicación del fenómeno si no es el centro de la comunidad (oleaje/mar de fondo: punto en el MAR). */
     val lat: Double? = null,
     val lon: Double? = null,
+    /** Zona concreta dentro de la comunidad (p. ej. «Málaga»); null = toda la comunidad. */
+    val place: String? = null,
 ) {
     val advice: List<String> get() = SafetyAdvice.forType(type)
 }

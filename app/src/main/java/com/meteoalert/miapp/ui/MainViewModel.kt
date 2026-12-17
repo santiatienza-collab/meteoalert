@@ -47,7 +47,7 @@ data class UiState(
 )
 
 class MainViewModel(
-    private val loadAlerts: (Boolean) -> AlertsResult = AlertsRepository()::getAlerts,
+    private val loadAlerts: (Boolean) -> AlertsResult = AlertsRepository(budget = { com.meteoalert.miapp.data.RequestBudget.shared })::getAlerts,
     private val loadTemps: (Boolean) -> List<TempPoint> = CurrentTemperatures()::fetchTemperatures,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val loadForecast: (Boolean) -> PrecipForecast? = PrecipForecastFeed()::fetch,
@@ -110,7 +110,7 @@ class MainViewModel(
         /** Repositorio con caché en disco (cacheDir/alerts.json) y fuente oficial + calculada. */
         fun factory(context: Context) = viewModelFactory {
             initializer {
-                val repo = AlertsRepository(store = FileAlertsStore(File(context.applicationContext.cacheDir, "alerts.json")))
+                val repo = AlertsRepository(store = FileAlertsStore(File(context.applicationContext.cacheDir, "alerts.json")), budget = { com.meteoalert.miapp.data.RequestBudget.shared })
                 MainViewModel(repo::getAlerts, CurrentTemperatures()::fetchTemperatures, lastKnown = repo::lastKnown)
             }
         }

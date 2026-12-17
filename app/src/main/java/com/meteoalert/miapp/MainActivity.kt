@@ -1,5 +1,6 @@
 package com.meteoalert.miapp
 
+import com.meteoalert.miapp.data.PrefsBudgetStore
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -33,6 +34,7 @@ class MainActivity : ComponentActivity() {
         // Barras del sistema acordes al modo guardado desde el primer fotograma (sin destello).
         val startDark = store.state.value.isDark(isNightMode())
         enableEdgeToEdge(barStyle(startDark), barStyle(startDark))
+        com.meteoalert.miapp.data.RequestBudget.shared = com.meteoalert.miapp.data.RequestBudget(PrefsBudgetStore(getSharedPreferences("request_budget", Context.MODE_PRIVATE)))
         AlertNotifier.createChannels(this)
         AlertCheckWorker.schedule(this)
         // Solo en el primer arranque: al rotar no se reprocesa el deep link.
