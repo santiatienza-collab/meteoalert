@@ -243,16 +243,21 @@ function renderChips() {
   }));
 }
 const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-function provBlock(rows) {
+// Desglose por provincia de la comunidad consultada. Devuelve el HTML y los tipos que cubre (la lista general no los repite).
+function provInfo(rows) {
   const ids = new Set(rows.map((a) => a.comm.id));
   let cid = ids.size === 1 ? [...ids][0] : '';
   if (!cid && query) { const m = COMM.filter((c) => norm(c.name) === norm(query)); if (m.length === 1) cid = m[0].id; }
   const ps = cid ? provList.filter((p) => p.community === cid) : [];
-  if (!ps.length) return '';
+  if (!ps.length) return { html: '', covered: new Set() };
   const items = ps.map((p) => ({ p, l: provAlerts.filter((a) => a.prov.id === p.id && !hiddenTypes.has(normType(a.type))).sort((x, y) => y.sev - x.sev) }))
     .sort((a, b) => (b.l[0] ? b.l[0].sev : 0) - (a.l[0] ? a.l[0].sev : 0) || a.p.name.localeCompare(b.p.name, 'es'));
-  const n = items.filter((i) => i.l.length).length;
-  return `<details class="card prov"><summary>Por provincia · ${n ? `${n} de ${items.length} con avisos` : 'sin avisos en ninguna'}</summary>${items.map(({ p, l }) => `<div class="prov-row"><b>${p.name}</b>${l.length ? l.map((a) => `<div>${glyph(normType(a.type), 16)} ${typeLabel(a)} <span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span><div class="muted">${a.summary}</div></div>`).join('') : '<div class="muted">Sin avisos</div>'}</div>`).join('')}</details>`;
+  const withA = items.filter((i) => i.l.length), without = items.filter((i) => !i.l.length);
+  const covered = new Set(withA.flatMap((i) => i.l.map((a) => a.type)));
+  const advice = [...new Set([...covered].flatMap((t) => ADVICE[t] || []))];
+  const html = `<details class="card prov" open><summary>Por provincia · ${withA.length ? `${withA.length} de ${items.length} con avisos` : 'sin avisos en ninguna'}</summary>${withA.map(({ p, l }) =>
+    `<div class="prov-row"><b>${p.name}</b>${l.map((a) => `<div class="prov-al">${glyph(normType(a.type), 18)} <span>${typeLabel(a)} <span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span><span class="src">${a.source === 'OFFICIAL' ? 'Oficial AEMET' : 'Previsión'}</span><div class="muted">${fmtT(a.start)} – ${fmtT(a.end)}${a.zones && a.zones.length ? ' · ' + a.zones.join(', ') : ''}</div></span></div>`).join('')}</div>`).join('')}${without.length ? `<div class="muted prov-row">Sin avisos: ${without.map((i) => i.p.name).join(', ')}</div>` : ''}${advice.length ? `<div class="prov-row"><b>Qué hacer</b><ul>${advice.map((x) => `<li>${x}</li>`).join('')}</ul></div>` : ''}</details>`;
+  return { html, covered };
 }
 function renderList() {
   const list = visible().filter((a) => !query || norm(a.comm.name).includes(norm(query)));
@@ -263,12 +268,13 @@ function renderList() {
   const n = alerts.length;
   const bd = $('#badge'); bd.hidden = !n; bd.textContent = n;
   $('#sum').textContent = n ? `${list.length} de ${n} avisos (previsión 48 h${officialOk ? ' + avisos oficiales AEMET' : '; avisos oficiales no disponibles ahora'})` : loaded ? 'Sin avisos activos 🌤️' : 'Cargando…';
-  $('#list').innerHTML = provBlock(rows) + (rows.length ? rows.map((a) => `<div class="card alert ${sevCls[a.sev]}"><div class="ico ${sevCls[a.sev]}">${glyph(normType(a.type), 22)}</div><div class="body">
+  const pv = provInfo(rows), shownRows = rows.filter((a) => !pv.covered.has(a.type));
+  $('#list').innerHTML = pv.html + (shownRows.length ? shownRows.map((a) => `<div class="card alert ${sevCls[a.sev]}"><div class="ico ${sevCls[a.sev]}">${glyph(normType(a.type), 22)}</div><div class="body">
     <h3>${typeLabel(a)}<span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span><span class="src">${a.source === 'OFFICIAL' ? 'Oficial AEMET' : 'Previsión'}</span></h3><div>${a.comm.name} · ${a.summary}</div>
     ${a.roadNote ? `<div class="muted">${a.roadNote}</div>` : ''}<div class="muted">${fmtT(a.start)} – ${fmtT(a.end)}</div>
     <details><summary>Qué hacer</summary><ul>${(ADVICE[a.type] || []).map((x) => `<li>${x}</li>`).join('')}</ul></details>
     <div class="actions"><button class="btn" data-map="${alerts.indexOf(a)}">Ver en mapa</button><button class="btn ghost" data-com="${a.comm.id}">Ver avisos</button></div></div></div>`).join('')
-    : '<p class="muted">No hay alertas con estos filtros. 🌤️</p>');
+    : (pv.html ? '' : '<p class="muted">No hay alertas con estos filtros. 🌤️</p>'));
   $('#list').querySelectorAll('[data-map]').forEach((b) => (b.onclick = () => {
     const a = alerts[+b.dataset.map], [la, lo] = posOf(a); showTab('mapa'); selected = a.comm.id; sel.value = a.comm.id; ccaaLayer && ccaaLayer.setStyle(ccaaStyle); drawPins();
     setTimeout(() => map.flyTo([la, lo], 8), 100);

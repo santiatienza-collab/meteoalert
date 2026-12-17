@@ -409,13 +409,15 @@ fun CommunityCard(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         ProvinceSection(provinces)
                         if (provinces.isNotEmpty()) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        // Lo que ya detalla el desglose por provincia no se repite a nivel de comunidad.
+                        val shown = row.alerts.filter { it.type !in provinces.coveredTypes() }
                         if (row.alerts.isEmpty()) {
                             Text(
                                 stringResource(R.string.no_alerts_48), Modifier.padding(vertical = 12.dp),
                                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        row.alerts.forEachIndexed { i, a ->
+                        shown.forEachIndexed { i, a ->
                             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             AlertDetail(a)
                         }
