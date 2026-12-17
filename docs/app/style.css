@@ -99,3 +99,10 @@ h3{margin:0 0 6px}
 .fc-d{display:grid;grid-template-columns:54px 28px 1fr auto;align-items:center;gap:6px;font:inherit;font-size:14px;color:var(--ink);background:none;border:1px solid transparent;border-radius:10px;padding:2px 8px;cursor:pointer;text-align:left}
 .fc-d .t{color:var(--mute)}.fc-d .t b{color:var(--ink)}.fc-d .r{color:var(--mute);font-size:13px}
 @media(min-width:900px){#tab-prevision.active{display:grid;grid-template-columns:1fr 380px;grid-template-rows:auto auto 1fr auto}.fc-days,.fc-tools{grid-column:1}.fc-mapwrap{grid-column:1;grid-row:3}.fc-bar{grid-column:1;grid-row:4}.fc-detail{grid-column:2;grid-row:1/5;max-height:none;border-top:0;border-left:1px solid var(--line)}}
+
+/* Los 7 días caben siempre en el ancho; sin recortes en móvil */
+.fc-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;overflow:visible}
+.fc-day{min-width:0;padding:4px 2px;white-space:nowrap;font-size:12px}
+.fc-day small{display:block;margin:0}
+#fcHourTxt{min-width:76px;white-space:nowrap}
+.tabs button span{white-space:nowrap}

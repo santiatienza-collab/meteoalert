@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -130,11 +131,9 @@ fun ForecastScreen(
 private fun DayRow(snap: ForecastSnapshot, day: Int, selectedId: String?, onDay: (Int) -> Unit) {
     val dates = snap.dates
     val one = selectedId?.let { snap.byCommunity[it] }
-    LazyRow(
-        Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Dimens.screenH),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        itemsIndexed(dates) { i, date ->
+    // Los 7 días caben siempre en el ancho (sin recorte ni desplazamiento lateral).
+    Row(Modifier.fillMaxWidth().padding(horizontal = Dimens.screenH), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        dates.forEachIndexed { i, date ->
             val days = one?.let { listOf(it) } ?: snap.byCommunity.values.toList()
             val ds = days.mapNotNull { it.days.getOrNull(i) }
             val tMax = ds.map { it.tMax }.filter { !it.isNaN() }.average()
@@ -149,12 +148,13 @@ private fun DayRow(snap: ForecastSnapshot, day: Int, selectedId: String?, onDay:
                 color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
                 contentColor = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.semantics { contentDescription = desc; selected = sel },
+                modifier = Modifier.weight(1f).semantics { contentDescription = desc; selected = sel },
             ) {
-                Column(Modifier.width(62.dp).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(label.substringBefore(' '), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                     AlertGlyph(WeatherCodes.iconKey(code, true), LocalContentColorOf(sel), Modifier.padding(vertical = 2.dp).size(22.dp))
-                    Text("${ForecastLogic.deg(tMax)}/${ForecastLogic.deg(tMin)}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    Text(ForecastLogic.deg(tMax), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                    Text(ForecastLogic.deg(tMin), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false, color = LocalContentColorOf(sel).copy(alpha = 0.7f))
                 }
             }
         }
@@ -188,7 +188,7 @@ private fun HourBar(snap: ForecastSnapshot?, nowMs: Long, hour: Int, daily: Bool
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (daily) stringResource(R.string.forecast_day_summary) else "%02d:00".format(hour),
-                Modifier.width(64.dp), style = MaterialTheme.typography.titleSmall,
+                Modifier.widthIn(min = 64.dp).padding(end = 8.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false,
                 color = if (daily) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
             )
             val hourDesc = stringResource(R.string.forecast_hour_desc)
