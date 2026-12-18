@@ -1,6 +1,6 @@
 import * as budget from './budget.js';
 import { glyph } from "./glyphs.js";
-import { TYPES, SEV, ADVICE, normType, iconOrder, iconLabel } from './rules.js';
+import { TYPES, SEV, ADVICE, TITLE, range, normType, iconOrder, iconLabel } from './rules.js';
 import { COMM, COASTAL_FALLBACK, fetchAll } from './feeds.js';
 import * as fc from './forecast.js';
 import * as local from './local.js';
@@ -259,8 +259,30 @@ function provInfo(rows) {
     `<div class="prov-row"><b>${p.name}</b>${l.map((a) => `<div class="prov-al">${glyph(normType(a.type), 18)} <span>${typeLabel(a)} <span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span><span class="src">${a.source === 'OFFICIAL' ? 'Oficial AEMET' : 'Previsión'}</span><div class="muted">${fmtT(a.start)} – ${fmtT(a.end)}${a.zones && a.zones.length ? ' · ' + a.zones.join(', ') : ''}</div></span></div>`).join('')}</div>`).join('')}${without.length ? `<div class="muted prov-row">Sin avisos: ${without.map((i) => i.p.name).join(', ')}</div>` : ''}${advice.length ? `<div class="prov-row"><b>Qué hacer</b><ul>${advice.map((x) => `<li>${x}</li>`).join('')}</ul></div>` : ''}</details>`;
   return { html, covered };
 }
+// Varios avisos de oleaje de una comunidad (una por zona costera y tramo) se listan como UNO (como AlertText.collapseWaves); el mapa conserva cada punto.
+function collapseWaves(list) {
+  const by = new Map();
+  for (const a of list) if (a.type === 'WAVES') by.set(a.comm.id, [...(by.get(a.comm.id) || []), a]);
+  const done = new Set();
+  return list.flatMap((a) => {
+    if (a.type !== 'WAVES') return [a];
+    const w = by.get(a.comm.id);
+    if (w.length <= 1) return [a];
+    if (done.has(a.comm.id)) return [];
+    done.add(a.comm.id);
+    const top = Math.max(...w.map((x) => x.sev)), first = w.find((x) => x.sev === top);
+    const start = w.map((x) => x.start).sort()[0], end = w.map((x) => x.end).sort().slice(-1)[0];
+    const zones = [...new Set(w.flatMap((x) => x.zones || []))].sort();
+    const official = w.some((x) => x.source === 'OFFICIAL');
+    const color = ['', 'amarillo', 'naranja', 'rojo'][first.sev];
+    const where = zones.length === 0 ? '' : zones.length === 1 ? ` en ${zones[0]}` : zones.length === 2 ? ` en ${zones[0]} y ${zones[1]}`
+      : ` en ${zones[0]}, ${zones[1]} y ${zones.length - 2} ${zones.length === 3 ? 'zona más' : 'zonas más'}`;
+    const summary = official ? `${TITLE.WAVES}: aviso ${color} de AEMET${where}, ${range(start, end)}`.replace(/[ ,]+$/, '') : first.summary;
+    return [{ ...first, _src: first, start, end, zones, summary, source: official ? 'OFFICIAL' : first.source, lat: null, lon: null }];
+  });
+}
 function renderList() {
-  const list = visible().filter((a) => !query || norm(a.comm.name).includes(norm(query)));
+  const list = collapseWaves(visible()).filter((a) => !query || norm(a.comm.name).includes(norm(query)));
   // Orden de AlertsLogic.rows: comunidades por gravedad, nº de avisos y nombre; dentro, severidad y hora de inicio
   const by = new Map(); list.forEach((a) => by.set(a.comm.id, [...(by.get(a.comm.id) || []), a]));
   const rows = [...by.values()].map((l) => l.sort((x, y) => y.sev - x.sev || (x.start < y.start ? -1 : x.start > y.start ? 1 : 0)))
@@ -273,7 +295,7 @@ function renderList() {
     <h3>${typeLabel(a)}<span class="sev ${sevCls[a.sev]}">${SEV[a.sev]}</span><span class="src">${a.source === 'OFFICIAL' ? 'Oficial AEMET' : 'Previsión'}</span></h3><div>${a.comm.name} · ${a.summary}</div>
     ${a.roadNote ? `<div class="muted">${a.roadNote}</div>` : ''}<div class="muted">${fmtT(a.start)} – ${fmtT(a.end)}</div>
     <details><summary>Qué hacer</summary><ul>${(ADVICE[a.type] || []).map((x) => `<li>${x}</li>`).join('')}</ul></details>
-    <div class="actions"><button class="btn" data-map="${alerts.indexOf(a)}">Ver en mapa</button><button class="btn ghost" data-com="${a.comm.id}">Ver avisos</button></div></div></div>`).join('')
+    <div class="actions"><button class="btn" data-map="${alerts.indexOf(a._src || a)}">Ver en mapa</button><button class="btn ghost" data-com="${a.comm.id}">Ver avisos</button></div></div></div>`).join('')
     : (pv.html ? '' : '<p class="muted">No hay alertas con estos filtros. 🌤️</p>'));
   $('#list').querySelectorAll('[data-map]').forEach((b) => (b.onclick = () => {
     const a = alerts[+b.dataset.map], [la, lo] = posOf(a); showTab('mapa'); selected = a.comm.id; sel.value = a.comm.id; ccaaLayer && ccaaLayer.setStyle(ccaaStyle); drawPins();

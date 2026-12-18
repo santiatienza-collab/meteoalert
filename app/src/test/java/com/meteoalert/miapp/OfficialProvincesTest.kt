@@ -33,3 +33,29 @@ class OfficialProvincesTest {
         assertTrue(m.first { it.type == AlertType.WIND }.summary.endsWith("(previsión, sin aviso oficial)"))
     }
 }
+
+class CollapseWavesTest {
+    private fun wave(sev: Severity, s: String, e: String, z: String) =
+        WeatherAlert(AlertType.WAVES, sev, "d", s, s, e, AlertSource.OFFICIAL, "x", listOf(z), lat = 36.0, lon = -6.0)
+
+    @Test fun manyWaveAlertsBecomeOne() {
+        val l = listOf(
+            wave(Severity.YELLOW, "2026-12-18T10:00", "2026-12-19T23:59", "Estrecho"),
+            WeatherAlert(AlertType.WIND, Severity.YELLOW, "d", "2026-12-18T10:00"),
+            wave(Severity.ORANGE, "2026-12-20T00:00", "2026-12-20T09:59", "Axarquía"),
+            wave(Severity.YELLOW, "2026-12-18T10:00", "2026-12-20T23:59", "Costa granadina"),
+        )
+        val r = AlertText.collapseWaves(l)
+        assertEquals(2, r.size)
+        val w = r.first { it.type == AlertType.WAVES }
+        assertEquals(Severity.ORANGE, w.severity)
+        assertEquals("2026-12-18T10:00", w.startIso); assertEquals("2026-12-20T23:59", w.endIso)
+        assertEquals(listOf("Axarquía", "Costa granadina", "Estrecho"), w.zones)
+        assertTrue(w.summary.contains("aviso naranja de AEMET"))
+    }
+
+    @Test fun singleWaveUntouched() {
+        val l = listOf(wave(Severity.RED, "2026-12-18T10:00", "2026-12-18T20:00", "Estrecho"))
+        assertSame(l, AlertText.collapseWaves(l))
+    }
+}

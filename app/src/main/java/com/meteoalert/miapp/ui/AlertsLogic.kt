@@ -1,5 +1,6 @@
 package com.meteoalert.miapp.ui
 
+import com.meteoalert.miapp.data.AlertText
 import com.meteoalert.miapp.data.AlertType
 import com.meteoalert.miapp.data.AlertsResult
 import com.meteoalert.miapp.data.AlertsSnapshot
@@ -36,7 +37,7 @@ object AlertsLogic {
 
     /** Alertas visibles de una comunidad (sin los tipos ocultos), más graves primero. */
     private fun visible(snap: AlertsSnapshot, id: String, hidden: Set<String>): List<WeatherAlert> =
-        snap.alertsFor(id).filter { typeKey(it.type) !in hidden }
+        AlertText.collapseWaves(snap.alertsFor(id).filter { typeKey(it.type) !in hidden })
             .sortedWith(compareByDescending<WeatherAlert> { it.severity.ordinal }.thenBy { it.startIso })
 
     /**

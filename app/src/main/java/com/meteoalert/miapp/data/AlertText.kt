@@ -24,6 +24,38 @@ object AlertText {
         AlertType.OTHER -> "Otros avisos"
     }
 
+    /**
+     * Varios avisos de oleaje de una comunidad (uno por zona costera y tramo horario) se muestran como UNO: nivel más alto,
+     * desde el primer inicio hasta el último fin y todas las zonas. El mapa conserva cada punto de mar por separado.
+     */
+    fun collapseWaves(list: List<WeatherAlert>): List<WeatherAlert> {
+        val waves = list.filter { it.type == AlertType.WAVES }
+        if (waves.size <= 1) return list
+        val top = waves.maxOf { it.severity.ordinal }
+        val first = waves.first { it.severity.ordinal == top }
+        val start = waves.minOf { it.startIso }
+        val end = waves.maxOf { it.endIso }
+        val zones = waves.flatMap { it.zones }.distinct().sorted()
+        val official = waves.any { it.source == AlertSource.OFFICIAL }
+        val summary = if (!official) first.summary else {
+            val color = when (first.severity) { Severity.YELLOW -> "amarillo"; Severity.ORANGE -> "naranja"; Severity.RED -> "rojo" }
+            val where = when (zones.size) {
+                0 -> ""
+                1 -> " en ${zones[0]}"
+                2 -> " en ${zones[0]} y ${zones[1]}"
+                else -> " en ${zones[0]}, ${zones[1]} y ${zones.size - 2} ${if (zones.size == 3) "zona más" else "zonas más"}"
+            }
+            "${title(AlertType.WAVES)}: aviso $color de AEMET$where, ${range(start, end)}".trimEnd(' ', ',')
+        }
+        val merged = first.copy(
+            startIso = start, endIso = end, zones = zones, summary = summary,
+            source = if (official) AlertSource.OFFICIAL else first.source, lat = null, lon = null,
+        )
+        // El resumen único ocupa el lugar del primer aviso de oleaje.
+        var placed = false
+        return list.mapNotNull { if (it.type != AlertType.WAVES) it else if (!placed) { placed = true; merged } else null }
+    }
+
     /** "de 02:00 a 09:00" (mismo día) o "de 21:00 (16/12) a 08:00 (17/12)". */
     fun range(startIso: String, endIso: String): String {
         val s = hm(startIso)
