@@ -7,7 +7,7 @@ import * as local from './local.js';
 local.init();
 const $ = (s) => document.querySelector(s);
 const byId = (id) => COMM.find((c) => c.id === id);
-let alerts = [], hiddenTypes = new Set(), query = '', selected = '';
+let alerts = [], hiddenTypes = new Set(), area = '', selected = '';
 
 // ---------- Tema ----------
 const THEMES = ['auto', 'dark', 'light'];
@@ -122,7 +122,7 @@ function drawPins() {
 map.on('zoomend', () => alerts.length && drawPins());
 map.on('popupopen', (e) => {
   const b = e.popup.getElement().querySelector('[data-avisos]');
-  if (b) b.onclick = () => { map.closePopup(); query = byId(b.dataset.avisos).name; $('#search').value = query; renderList(); showTab('alertas'); };
+  if (b) b.onclick = () => { map.closePopup(); setArea(b.dataset.avisos); showTab('alertas'); };
 });
 $('#chkAlerts').onchange = (e) => (e.target.checked ? pins.addTo(map) : map.removeLayer(pins));
 
@@ -246,9 +246,8 @@ const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 // Desglose por provincia de la comunidad consultada. Devuelve el HTML y los tipos que cubre (la lista general no los repite).
 function provInfo(rows) {
   const ids = new Set(rows.map((a) => a.comm.id));
-  let cid = ids.size === 1 ? [...ids][0] : '';
-  if (!cid && query) { const m = COMM.filter((c) => norm(c.name) === norm(query)); if (m.length === 1) cid = m[0].id; }
-  const ps = cid ? provList.filter((p) => p.community === cid) : [];
+  const cid = area ? area.split('/')[0] : ids.size === 1 ? [...ids][0] : '';
+  const ps = cid ? provList.filter((p) => p.community === cid && (!area.includes('/') || p.id === area)) : [];
   if (!ps.length) return { html: '', covered: new Set() };
   const items = ps.map((p) => ({ p, l: provAlerts.filter((a) => a.prov.id === p.id && !hiddenTypes.has(normType(a.type))).sort((x, y) => y.sev - x.sev) }))
     .sort((a, b) => (b.l[0] ? b.l[0].sev : 0) - (a.l[0] ? a.l[0].sev : 0) || a.p.name.localeCompare(b.p.name, 'es'));
@@ -282,7 +281,8 @@ function collapseWaves(list) {
   });
 }
 function renderList() {
-  const list = collapseWaves(visible()).filter((a) => !query || norm(a.comm.name).includes(norm(query)));
+  // Filtro de zona (como el selector de Android): comunidad o provincia. Con una provincia solo se ve su desglose.
+  const list = area.includes('/') ? [] : collapseWaves(visible()).filter((a) => !area || a.comm.id === area);
   // Orden de AlertsLogic.rows: comunidades por gravedad, nº de avisos y nombre; dentro, severidad y hora de inicio
   const by = new Map(); list.forEach((a) => by.set(a.comm.id, [...(by.get(a.comm.id) || []), a]));
   const rows = [...by.values()].map((l) => l.sort((x, y) => y.sev - x.sev || (x.start < y.start ? -1 : x.start > y.start ? 1 : 0)))
@@ -302,9 +302,44 @@ function renderList() {
     setTimeout(() => map.flyTo([la, lo], 8), 100);
     pins.eachLayer((m) => { const p = m.getLatLng(); if (Math.abs(p.lat - la) < 1e-6 && Math.abs(p.lng - lo) < 1e-6) setTimeout(() => m.openPopup(), 900); });
   }));
-  $('#list').querySelectorAll('[data-com]').forEach((b) => (b.onclick = () => { query = byId(b.dataset.com).name; $('#search').value = query; renderList(); }));
+  $('#list').querySelectorAll('[data-com]').forEach((b) => (b.onclick = () => setArea(b.dataset.com)));
 }
-$('#search').oninput = (e) => { query = e.target.value.trim(); renderList(); };
+// ---------- Selector de zona (comunidad / provincia), igual que el de Android: pastilla + hoja con buscador y nivel por zona ----------
+const areaName = () => (!area ? 'Toda España' : area.includes('/') ? area.split('/')[1] + ' · ' + byId(area.split('/')[0]).name : byId(area).name);
+function areaSev(id) {
+  const l = id.includes('/') ? provAlerts.filter((a) => a.prov.id === id) : visible().filter((a) => a.comm.id === id);
+  return Math.max(0, ...l.map((a) => a.sev));
+}
+function setArea(id) { area = id || ''; renderArea(); renderList(); }
+function renderArea() {
+  $('#areaBtn').innerHTML = `<span class="pl">📍</span><span class="al">${areaName()}</span><span class="ar">▾</span>`;
+}
+function openArea() {
+  const sh = $('#areaSheet');
+  sh.hidden = false;
+  const dot = (sv) => `<i class="dot ${sv ? sevCls[sv] : 'none'}"></i>`;
+  const draw = (q) => {
+    const nq = norm(q || '');
+    const rows = [];
+    if (!nq) rows.push(`<button class="ar-row ${!area ? 'sel' : ''}" data-a="">${'<i class="dot none"></i>'}<b>Toda España</b></button>`);
+    for (const c of [...COMM].sort((x, y) => x.name.localeCompare(y.name, 'es'))) {
+      const ps = provList.filter((p) => p.community === c.id).sort((x, y) => x.name.localeCompare(y.name, 'es'));
+      const cm = norm(c.name).includes(nq), pm = ps.filter((p) => norm(p.name).includes(nq));
+      if (nq && !cm && !pm.length) continue;
+      rows.push(`<button class="ar-row ${area === c.id ? 'sel' : ''}" data-a="${c.id}">${dot(areaSev(c.id))}<b>${c.name}</b></button>`);
+      (nq && !cm ? pm : ps).forEach((p) => rows.push(`<button class="ar-row sub ${area === p.id ? 'sel' : ''}" data-a="${p.id}">${dot(areaSev(p.id))}<span>${p.name}</span></button>`));
+    }
+    $('#arList').innerHTML = rows.join('') || '<p class="muted">Sin resultados</p>';
+    $('#arList').querySelectorAll('[data-a]').forEach((b) => (b.onclick = () => { setArea(b.dataset.a); close(); }));
+  };
+  const close = () => { sh.hidden = true; sh.innerHTML = ''; };
+  sh.innerHTML = '<div class="ar-back"></div><div class="ar-card" role="dialog" aria-label="Zona"><input id="arQ" type="search" placeholder="Buscar comunidad o provincia…" aria-label="Buscar"><div id="arList"></div></div>';
+  sh.querySelector('.ar-back').onclick = close;
+  $('#arQ').oninput = (e) => draw(e.target.value.trim());
+  draw('');
+}
+$('#areaBtn').onclick = openArea;
+renderArea();
 
 // ---------- Instalación y SW ----------
 let deferred = null;

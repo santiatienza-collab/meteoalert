@@ -117,3 +117,13 @@ h3{margin:0 0 6px}
 .prov summary{cursor:pointer;font-weight:600}.prov-row{padding:8px 0;border-top:1px solid var(--line)}.prov-row:first-of-type{margin-top:8px}
 
 .prov-al{display:flex;gap:8px;margin-top:6px;align-items:flex-start}.prov-al svg{flex:none;margin-top:2px}
+
+.area-btn{display:flex;align-items:center;gap:8px;width:100%;height:46px;padding:0 14px;border-radius:23px;background:var(--card);color:var(--ink);border:1px solid var(--line);font:inherit;font-weight:600;cursor:pointer;margin-bottom:8px}
+.area-btn .al{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.area-btn .ar{color:var(--mute)}
+.area-sheet{position:fixed;inset:0;z-index:2000;display:flex;align-items:flex-end;justify-content:center}.area-sheet[hidden]{display:none}
+.ar-back{position:absolute;inset:0;background:rgba(0,0,0,.5)}
+.ar-card{position:relative;width:min(100%,560px);max-height:78vh;background:var(--card);border-radius:22px 22px 0 0;padding:12px 8px 16px;display:flex;flex-direction:column}
+.ar-card input{margin:4px 12px 8px;border-radius:23px;padding:10px 14px}.ar-card #arList{overflow:auto}
+.ar-row{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:0 16px;background:none;border:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer;border-radius:12px}
+.ar-row.sub{padding-left:44px;font-size:15px;color:var(--mute);min-height:42px}.ar-row.sel{background:rgba(142,197,255,.16)}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;background:var(--y)}.dot.o{background:var(--o)}.dot.r{background:var(--r)}.dot.none{background:transparent;border:1.5px solid var(--line)}
