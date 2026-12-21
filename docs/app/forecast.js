@@ -1,10 +1,10 @@
 // Pestaña «Previsión»: 7 días por comunidad, una sola petición multi-coordenada a Open-Meteo.
 import * as budget from './budget.js';
 import { glyph } from './glyphs.js';
-import { COMM } from './feeds.js';
+import { COMM, provincesOf } from './feeds.js';
 
 const $ = (s) => document.querySelector(s);
-const CACHE_KEY = 'ma-forecast1', TTL = 30 * 60_000;
+const CACHE_KEY = 'ma-forecast2', TTL = 30 * 60_000;
 const SPAIN = [40.2, -3.7];
 const PENINSULA = [[35.2, -9.6], [43.9, 4.6]];
 
@@ -35,20 +35,33 @@ export function wmoIcon(c, day = true) {
 // ---------- Datos ----------
 const HOURLY = 'weather_code,temperature_2m,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,is_day';
 const DAILY = 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_speed_10m_max';
+// Provincias de las comunidades con varias: van en la MISMA peticion que las comunidades (1 llamada, sin peticiones extra).
+let PROV = [];
+let ALL = COMM, CHIPS = COMM;
+async function loadProvinces() {
+  try {
+    const r = await fetch('zones.json');
+    if (r.ok) PROV = provincesOf(await r.json()).map((p) => ({ ...p, comm: p.community }));
+  } catch { /* sin provincias: solo comunidades */ }
+  const multi = new Set(PROV.map((p) => p.comm));
+  ALL = [...COMM, ...PROV];
+  CHIPS = [...COMM.filter((c) => !multi.has(c.id)), ...PROV];
+}
+const commOf = (id) => (ALL.find((x) => x.id === id) || {}).comm || id;
 export const forecastUrl = () =>
-  `https://api.open-meteo.com/v1/forecast?latitude=${COMM.map((c) => c.lat).join(',')}&longitude=${COMM.map((c) => c.lon).join(',')}` +
+  `https://api.open-meteo.com/v1/forecast?latitude=${ALL.map((c) => c.lat).join(',')}&longitude=${ALL.map((c) => c.lon).join(',')}` +
   `&hourly=${HOURLY}&daily=${DAILY}&forecast_days=7&timezone=Europe%2FMadrid&wind_speed_unit=kmh`;
 
 async function fetchForecast() {
-  budget.acquire(COMM.length);
+  budget.acquire(ALL.length);
   const r = await fetch(forecastUrl());
   if (r.status === 429) budget.rateLimited();
   if (!r.ok) { const e = new Error('HTTP ' + r.status); e.http = r.status; throw e; }
-  budget.record(COMM.length);
+  budget.record(ALL.length);
   const j = await r.json();
   const arr = Array.isArray(j) ? j : [j];
-  if (arr.length !== COMM.length) throw new Error('Respuesta incompleta');
-  return Object.fromEntries(arr.map((o, i) => [COMM[i].id, { h: o.hourly, d: o.daily }]));
+  if (arr.length !== ALL.length) throw new Error('Respuesta incompleta');
+  return Object.fromEntries(arr.map((o, i) => [ALL[i].id, { h: o.hourly, d: o.daily }]));
 }
 
 // ---------- Estado ----------
@@ -111,7 +124,7 @@ function initMap() {
   map.attributionControl.setPrefix(false);
   setBase();
   leaders = L.layerGroup().addTo(map);
-  COMM.forEach((c) => {
+  CHIPS.forEach((c) => {
     const m = L.marker([c.lat, c.lon], { icon: L.divIcon({ className: 'fc-mk', iconSize: [60, CHIP_H], html: '' }), keyboard: true, title: c.name }).addTo(map);
     m.on('click', () => selectComm(c.id, true));
     markers[c.id] = m;
@@ -132,7 +145,7 @@ function setBase() {
   base.bringToBack();
 }
 const ccaaStyle = (f) => ({
-  color: isLightFn() ? '#1b64c4' : '#8ec5ff', weight: f && f.properties.id === selected ? 3 : 1, fillOpacity: f && f.properties.id === selected ? 0.12 : 0.02, fillColor: '#8ec5ff',
+  color: isLightFn() ? '#1b64c4' : '#8ec5ff', weight: f && f.properties.id === commOf(selected) ? 3 : 1, fillOpacity: f && f.properties.id === commOf(selected) ? 0.12 : 0.02, fillColor: '#8ec5ff',
 });
 function fitSpain() { map.fitBounds(PENINSULA, { padding: [6, 6] }); }
 
@@ -140,7 +153,7 @@ function fitSpain() { map.fitBounds(PENINSULA, { padding: [6, 6] }); }
 function layout() {
   if (!map) return;
   const W = CHIP_W() + 4, H = CHIP_H + 4;
-  const home = COMM.map((c) => map.latLngToContainerPoint([c.lat, c.lon]));
+  const home = CHIPS.map((c) => map.latLngToContainerPoint([c.lat, c.lon]));
   const p = home.map((q) => q.clone());
   for (let it = 0; it < 60; it++) {
     let moved = false;
@@ -155,7 +168,7 @@ function layout() {
     if (!moved) break;
   }
   leaders.clearLayers();
-  COMM.forEach((c, i) => {
+  CHIPS.forEach((c, i) => {
     const ll = map.containerPointToLatLng(p[i]);
     markers[c.id].setLatLng(ll);
     if (home[i].distanceTo(p[i]) > 16) {
@@ -167,7 +180,7 @@ function layout() {
 
 function drawChips() {
   const w = CHIP_W();
-  COMM.forEach((c) => {
+  CHIPS.forEach((c) => {
     markers[c.id].setIcon(L.divIcon({ className: 'fc-mk', iconSize: [w, CHIP_H], iconAnchor: [w / 2, CHIP_H / 2], html: chipHtml(c) }));
     markers[c.id].setZIndexOffset(selected === c.id ? 1000 : 0);
   });
@@ -196,7 +209,7 @@ function renderBar() {
 function renderDetail() {
   const box = $('#fcDetail');
   if (!selected || !data) { box.hidden = true; return; }
-  const c = COMM.find((x) => x.id === selected), i = idx();
+  const c = ALL.find((x) => x.id === selected), i = idx();
   box.hidden = false;
   const code = daily ? val(c.id, 'weather_code', day * 24 + 12) : val(c.id, 'weather_code', i);
   const isDay = daily ? true : val(c.id, 'is_day', i) !== 0;
@@ -214,7 +227,7 @@ function renderDetail() {
     const cd = dval(c.id, 'weather_code', d);
     return `<button class="fc-d${d === day ? ' on' : ''}" data-d="${d}"><span class="n">${dayLabel(d)}</span>${glyph(wmoIcon(cd, true), 22)}<span class="t"><b>${rnd(dval(c.id, 'temperature_2m_max', d))}°</b> ${rnd(dval(c.id, 'temperature_2m_min', d))}°</span><span class="r">${glyph('RAIN', 14)} ${rnd(dval(c.id, 'precipitation_sum', d))} mm</span></button>`;
   }).join('');
-  box.innerHTML = `<div class="fc-head"><div><h3>${c.name}</h3><div class="muted">${when}</div></div><button class="icon-btn" id="fcClose" aria-label="Cerrar">✕</button></div>
+  box.innerHTML = `<div class="fc-head"><div><h3>${c.name}${c.comm ? ' · ' + COMM.find((x) => x.id === c.comm).name : ''}</h3><div class="muted">${when}</div></div><button class="icon-btn" id="fcClose" aria-label="Cerrar">✕</button></div>
     <div class="fc-now"><div class="fc-big" style="color:${tempColor(t)}">${glyph(wmoIcon(code, isDay), 56)}</div><div><div class="fc-temp">${rnd(t)}°C</div><div>${wmoLabel(code)}</div></div>
     <ul class="fc-facts"><li>Prob. lluvia <b>${rnd(prob)}%</b></li><li>Lluvia <b>${rain == null ? '–' : (Math.round(rain * 10) / 10)} mm</b></li><li>Viento <b>${rnd(wind)} km/h</b></li>${gust == null ? '' : `<li>Rachas <b>${rnd(gust)} km/h</b></li>`}</ul></div>
     <div class="fc-sub">Horas · ${dayLabel(day)}</div><div class="fc-hours" id="fcHours">${hours}</div>
@@ -233,15 +246,16 @@ function refresh() {
 }
 
 function selectComm(id, fly) {
-  selected = id; $('#fcSel').value = id;
+  selected = id; $('#fcSel').value = commOf(id);
   if (ccaa) ccaa.setStyle(ccaaStyle);
   refresh();
   if (!map) return;
   map.invalidateSize();
   if (!id) fitSpain();
   else if (fly || true) {
-    const c = COMM.find((x) => x.id === id);
-    if (c.id === 'CAN') map.flyTo([28.3, -15.9], 7);
+    const c = ALL.find((x) => x.id === id);
+    if (c.comm) map.flyTo([c.lat, c.lon], 8.5);
+    else if (c.id === 'CAN') map.flyTo([28.3, -15.9], 7);
     else if (ccaa) ccaa.eachLayer((l) => l.feature.properties.id === id && map.flyToBounds(l.getBounds(), { padding: [30, 30], maxZoom: 7, paddingBottomRight: [30, 260] }));
   }
 }
@@ -280,8 +294,7 @@ export function onShow(isLight) {
     $('#fcSel').onchange = (e) => selectComm(e.target.value, true);
     $('#fcHour').oninput = (e) => { hour = +e.target.value; daily = false; refresh(); };
     $('#fcDaily').onclick = () => { daily = !daily; refresh(); };
-    initMap();
-    load();
+    loadProvinces().then(() => { initMap(); load(); setTimeout(() => { map.invalidateSize(); if (!selected) fitSpain(); layout(); }, 50); });
   }
-  setTimeout(() => { map.invalidateSize(); if (!selected) fitSpain(); layout(); }, 50);
+  if (map) setTimeout(() => { map.invalidateSize(); if (!selected) fitSpain(); layout(); }, 50);
 }
