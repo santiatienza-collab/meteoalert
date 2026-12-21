@@ -60,7 +60,7 @@ internal class AlertGlyphsOverlay : Overlay(), PointAvoider {
         if (shadow) return
         hits.clear(); taken.clear(); avoidN = 0
         if (groups.isEmpty() && marine.isEmpty()) return
-        val dens = map.resources.displayMetrics.density
+        val dens = map.resources.displayMetrics.density * 0.9f // iconos un 10 % más pequeños
         val proj = map.projection
         val bb = map.boundingBox.increaseByScale(1.3f)
         val loose = map.zoomLevelDouble >= SPLIT_ZOOM
@@ -106,9 +106,11 @@ internal class AlertGlyphsOverlay : Overlay(), PointAvoider {
             }
         }
         for ((g, isLoose, pos) in decided.asReversed()) {
+            val sv = c.saveLayerAlpha(null, 128) // 50 % de transparencia por marcador
             if (isLoose) drawLoose(c, g, pos!!.first, pos.second, chip, dens, proj) else pos?.let { drawPill(c, g, it.first, it.second, dens) }
+            c.restoreToCount(sv)
         }
-        for (m in sea.asReversed()) drawSea(c, m, chip, dens)
+        for (m in sea.asReversed()) { val sv = c.saveLayerAlpha(null, 128); drawSea(c, m, chip, dens); c.restoreToCount(sv) }
     }
 
     private class SeaCluster(val top: MapAlert, var cx: Float, var cy: Float) { var n = 1 }

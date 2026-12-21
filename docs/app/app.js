@@ -91,7 +91,7 @@ function drawPins() {
   const add = (lat, lon, html, w, h, a, z) => L.marker([lat, lon], { icon: L.divIcon({ className: '', iconSize: [w, h], iconAnchor: [w / 2, h / 2], html }), zIndexOffset: z })
     .addTo(pins).bindPopup(popupHtml(a));
   vis.filter(isMarine).sort((x, y) => x.sev - y.sev).forEach((a) => marinePoints(a).forEach(([la, lo]) =>
-    add(la, lo, `<div class="ma-pin ma-sea ${sevCls[a.sev]}" title="${typeLabel(a)}">${glyph(normType(a.type), 20)}</div>`, 30, 30, a, a.sev * 100)));
+    add(la, lo, `<div class="ma-pin ma-sea ${sevCls[a.sev]}" title="${typeLabel(a)}">${glyph(normType(a.type), 18)}</div>`, 27, 27, a, a.sev * 100)));
   // Tierra: por comunidad, sin duplicados (tipo normalizado + punto), severidad desc y orden de leyenda
   const groups = new Map();
   // Con una comunidad elegida se ven sus provincias en lugar de su pin unico (el mapa general no se satura).
@@ -107,15 +107,15 @@ function drawPins() {
     const c = items[0].prov || items[0].comm;
     if (loose) {
       items.forEach((a, i) => {
-        const off = (i - (items.length - 1) / 2) * 34; // fila horizontal como en Android
-        const m = add(c.lat, c.lon, `<div class="ma-pin ${sevCls[a.sev]}" title="${typeLabel(a)}">${glyph(normType(a.type), 20)}</div>`, 30, 30, a, a.sev * 100);
+        const off = (i - (items.length - 1) / 2) * 31; // fila horizontal como en Android
+        const m = add(c.lat, c.lon, `<div class="ma-pin ${sevCls[a.sev]}" title="${typeLabel(a)}">${glyph(normType(a.type), 18)}</div>`, 27, 27, a, a.sev * 100);
         m.getElement()?.style.setProperty('margin-left', off + 'px');
       });
     } else {
       const top = items[0], shown = items.slice(0, 3), extra = items.length - shown.length;
-      const w = 8 + shown.length * 22 + (extra > 0 ? 22 : 0);
-      const html = `<div class="ma-pill ${sevCls[top.sev]}" style="width:${w}px">${shown.map((x) => glyph(normType(x.type), 20)).join('')}${extra > 0 ? `<b>+${extra}</b>` : ''}</div>`;
-      add(c.lat, c.lon, html, w, 28, top, top.sev * 100);
+      const w = 7 + shown.length * 20 + (extra > 0 ? 20 : 0);
+      const html = `<div class="ma-pill ${sevCls[top.sev]}" style="width:${w}px">${shown.map((x) => glyph(normType(x.type), 18)).join('')}${extra > 0 ? `<b>+${extra}</b>` : ''}</div>`;
+      add(c.lat, c.lon, html, w, 25, top, top.sev * 100);
     }
   });
 }
