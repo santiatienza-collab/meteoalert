@@ -47,7 +47,7 @@ class ForecastViewModel(private val repo: ForecastRepository) : ViewModel() {
 
     companion object {
         fun factory(context: Context) = viewModelFactory {
-            initializer { ForecastViewModel(ForecastRepository(file = File(context.applicationContext.cacheDir, "forecast7d.json"), budget = { com.meteoalert.miapp.data.RequestBudget.shared })) }
+            initializer { ForecastViewModel(ForecastRepository(communities = com.meteoalert.miapp.data.ForecastPoints.all, file = File(context.applicationContext.cacheDir, "forecast7d.json"), budget = { com.meteoalert.miapp.data.RequestBudget.shared })) }
         }
     }
 }

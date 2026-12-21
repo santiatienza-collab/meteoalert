@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.meteoalert.miapp.R
 import com.meteoalert.miapp.data.CommunityForecast
 import com.meteoalert.miapp.data.Communities
+import com.meteoalert.miapp.data.ForecastPoints
 import com.meteoalert.miapp.data.FeedError
 import com.meteoalert.miapp.data.ForecastSnapshot
 import com.meteoalert.miapp.data.HourForecast
@@ -79,7 +80,7 @@ fun ForecastScreen(
     var sheetId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val chips = remember(snap, day, hour, daily) {
-        if (snap == null) emptyList() else Communities.all.mapNotNull { c ->
+        if (snap == null) emptyList() else ForecastPoints.chips.mapNotNull { c ->
             val f = snap.byCommunity[c.id] ?: return@mapNotNull null
             val d = f.days.getOrNull(day) ?: return@mapNotNull null
             if (daily) {
@@ -96,7 +97,7 @@ fun ForecastScreen(
     Column(modifier.fillMaxSize().padding(top = topInset)) {
         Row(Modifier.fillMaxWidth().padding(start = Dimens.screenH, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             CommunityPicker(
-                selectedId, emptyMap(), { selectedId = it },
+                selectedId?.let { ForecastPoints.communityOf(it) }, emptyMap(), { selectedId = it },
                 Modifier.weight(1f).padding(end = 4.dp),
             )
             SettingsButton(onSettings)
@@ -123,7 +124,7 @@ fun ForecastScreen(
     val sid = sheetId
     val f = sid?.let { snap?.byCommunity?.get(it) }
     if (sid != null && f != null) {
-        DetailSheet(f, Communities.byId(sid)?.name.orEmpty(), day, hour, daily, { day = it }, { sheetId = null })
+        DetailSheet(f, ForecastPoints.nameOf(sid), day, hour, daily, { day = it }, { sheetId = null })
     }
 }
 

@@ -90,3 +90,23 @@ object Zones {
 
     fun ofCommunity(id: String) = all.filter { it.community == id }
 }
+
+/**
+ * Puntos de la previsión (Tiempo): comunidades + provincias de las comunidades con varias, en UNA sola petición
+ * multi-punto (sin llamadas extra). Los ids de provincia son "COM/Provincia".
+ */
+object ForecastPoints {
+    val all: List<Community> by lazy { Communities.all + Provinces.all.map { Community(it.id, it.name, it.lat, it.lon) } }
+
+    /** Chips del mapa: provincias + comunidades de una sola provincia (sin duplicar las que se desglosan). */
+    val chips: List<Community> by lazy {
+        val multi = Provinces.all.map { it.community }.toSet()
+        Communities.all.filter { it.id !in multi } + Provinces.all.map { Community(it.id, it.name, it.lat, it.lon) }
+    }
+
+    fun communityOf(id: String): String = Provinces.byId(id)?.community ?: id
+    fun nameOf(id: String): String {
+        val p = Provinces.byId(id) ?: return Communities.byId(id)?.name.orEmpty()
+        return p.name + " · " + Communities.byId(p.community)?.name.orEmpty()
+    }
+}

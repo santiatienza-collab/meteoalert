@@ -106,11 +106,11 @@ internal class AlertGlyphsOverlay : Overlay(), PointAvoider {
             }
         }
         for ((g, isLoose, pos) in decided.asReversed()) {
-            val sv = c.saveLayerAlpha(null, 128) // 50 % de transparencia por marcador
+            val sv = c.saveLayerAlpha(null, 190) // 75 % de opacidad por marcador
             if (isLoose) drawLoose(c, g, pos!!.first, pos.second, chip, dens, proj) else pos?.let { drawPill(c, g, it.first, it.second, dens) }
             c.restoreToCount(sv)
         }
-        for (m in sea.asReversed()) { val sv = c.saveLayerAlpha(null, 128); drawSea(c, m, chip, dens); c.restoreToCount(sv) }
+        for (m in sea.asReversed()) { val sv = c.saveLayerAlpha(null, 190); drawSea(c, m, chip, dens); c.restoreToCount(sv) }
     }
 
     private class SeaCluster(val top: MapAlert, var cx: Float, var cy: Float) { var n = 1 }

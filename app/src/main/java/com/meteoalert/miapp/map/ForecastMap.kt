@@ -57,7 +57,7 @@ fun ForecastMap(
 
     val onCommunityNow by rememberUpdatedState(onCommunity)
     communities.shapes = shapes.orEmpty()
-    communities.selectedId = selectedId
+    communities.selectedId = selectedId?.let { com.meteoalert.miapp.data.ForecastPoints.communityOf(it) }
     communities.dark = dark
     communities.onTap = { id -> onCommunityNow(id) }
     chipsOverlay.selectedId = selectedId
@@ -78,6 +78,8 @@ fun ForecastMap(
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     LaunchedEffect(selectedId, shapes, map.width, map.height) {
         if (map.width == 0 || map.height == 0) return@LaunchedEffect
+        val prov = selectedId?.let { com.meteoalert.miapp.data.Provinces.byId(it) }
+        if (prov != null) { map.controller.animateTo(GeoPoint(prov.lat, prov.lon), 8.5, 600L); return@LaunchedEffect }
         val sh = selectedId?.let { id -> shapes?.firstOrNull { it.id == id } }
         val b = sh?.bounds ?: spain
         val fit = CameraMath.fit(
