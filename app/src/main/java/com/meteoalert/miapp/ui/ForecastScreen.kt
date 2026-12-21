@@ -81,15 +81,20 @@ fun ForecastScreen(
 
     val chips = remember(snap, day, hour, daily) {
         if (snap == null) emptyList() else ForecastPoints.chips.mapNotNull { c ->
+            val prov = com.meteoalert.miapp.data.Provinces.byId(c.id) != null
+            val multi = !prov && com.meteoalert.miapp.data.Provinces.ofCommunity(c.id).isNotEmpty()
+            val zmin = if (prov) ForecastPoints.PROVINCE_ZOOM else 0.0
+            val zmax = if (multi) ForecastPoints.PROVINCE_ZOOM else 99.0
+            val grp = if (prov) ForecastPoints.communityOf(c.id) else if (multi) c.id else null
             val f = snap.byCommunity[c.id] ?: return@mapNotNull null
             val d = f.days.getOrNull(day) ?: return@mapNotNull null
             if (daily) {
                 val noon = f.hourAt(day, 12)
                 ForecastChip(c.id, c.lat, c.lon, WeatherCodes.iconKey(noon?.code ?: d.code, true),
-                    "${ForecastLogic.deg(d.tMax)}/${ForecastLogic.deg(d.tMin)}", TempScale.color(d.tMax))
+                    "${ForecastLogic.deg(d.tMax)}/${ForecastLogic.deg(d.tMin)}", TempScale.color(d.tMax), zmin, zmax, grp)
             } else {
                 val h = f.hourAt(day, hour) ?: return@mapNotNull null
-                ForecastChip(c.id, c.lat, c.lon, WeatherCodes.iconKey(h.code, h.isDay), ForecastLogic.deg(h.temp), TempScale.color(h.temp))
+                ForecastChip(c.id, c.lat, c.lon, WeatherCodes.iconKey(h.code, h.isDay), ForecastLogic.deg(h.temp), TempScale.color(h.temp), zmin, zmax, grp)
             }
         }
     }

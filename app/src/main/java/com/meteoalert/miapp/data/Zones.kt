@@ -98,11 +98,11 @@ object Zones {
 object ForecastPoints {
     val all: List<Community> by lazy { Communities.all + Provinces.all.map { Community(it.id, it.name, it.lat, it.lon) } }
 
-    /** Chips del mapa: provincias + comunidades de una sola provincia (sin duplicar las que se desglosan). */
-    val chips: List<Community> by lazy {
-        val multi = Provinces.all.map { it.community }.toSet()
-        Communities.all.filter { it.id !in multi } + Provinces.all.map { Community(it.id, it.name, it.lat, it.lon) }
-    }
+    /** Zoom a partir del cual las comunidades con varias provincias se muestran desglosadas. */
+    const val PROVINCE_ZOOM = 6.6
+
+    /** Chips del mapa: todas las comunidades + provincias (el mapa decide cuáles según el zoom). */
+    val chips: List<Community> get() = all
 
     fun communityOf(id: String): String = Provinces.byId(id)?.community ?: id
     fun nameOf(id: String): String {

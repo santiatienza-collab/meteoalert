@@ -45,7 +45,16 @@ async function loadProvinces() {
   } catch { /* sin provincias: solo comunidades */ }
   const multi = new Set(PROV.map((p) => p.comm));
   ALL = [...COMM, ...PROV];
-  CHIPS = [...COMM.filter((c) => !multi.has(c.id)), ...PROV];
+  CHIPS = ALL; MULTI = multi;
+}
+let MULTI = new Set();
+const PROV_ZOOM = 6.6;
+// Provincias al acercar (o al elegir su comunidad); a zoom general solo comunidades, para no tapar el mapa.
+function chipVisible(c) {
+  const force = selected ? commOf(selected) : '';
+  if (c.comm) return c.comm === force || map.getZoom() >= PROV_ZOOM;
+  if (MULTI.has(c.id)) return c.id !== force && map.getZoom() < PROV_ZOOM;
+  return true;
 }
 const commOf = (id) => (ALL.find((x) => x.id === id) || {}).comm || id;
 export const forecastUrl = () =>
@@ -110,12 +119,12 @@ function snapshot(id) {
 }
 
 // ---------- Mapa ----------
-const CHIP_W = () => (daily ? 74 : 60), CHIP_H = 30;
+const CHIP_W = () => (daily ? 66 : 54), CHIP_H = 26;
 function chipHtml(c) {
   const s = snapshot(c.id);
   if (!s || s.t == null) return `<div class="fc-chip" style="background:#34435c"><span>–</span></div>`;
   const txt = daily ? `${rnd(s.t)}<small>/${rnd(s.tmin)}</small>` : `${rnd(s.t)}°`;
-  return `<div class="fc-chip${selected === c.id ? ' sel' : ''}" style="background:${tempColor(s.t)}" title="${c.name}: ${wmoLabel(s.code)}">${glyph(wmoIcon(s.code, s.isDay), 20)}<span>${txt}</span></div>`;
+  return `<div class="fc-chip${selected === c.id ? ' sel' : ''}" style="background:${tempColor(s.t)}" title="${c.name}: ${wmoLabel(s.code)}">${glyph(wmoIcon(s.code, s.isDay), 17)}<span>${txt}</span></div>`;
 }
 
 function initMap() {
@@ -125,7 +134,7 @@ function initMap() {
   setBase();
   leaders = L.layerGroup().addTo(map);
   CHIPS.forEach((c) => {
-    const m = L.marker([c.lat, c.lon], { icon: L.divIcon({ className: 'fc-mk', iconSize: [60, CHIP_H], html: '' }), keyboard: true, title: c.name }).addTo(map);
+    const m = L.marker([c.lat, c.lon], { icon: L.divIcon({ className: 'fc-mk', iconSize: [54, CHIP_H], html: '' }), keyboard: true, title: c.name }).addTo(map);
     m.on('click', () => selectComm(c.id, true));
     markers[c.id] = m;
   });
@@ -153,7 +162,9 @@ function fitSpain() { map.fitBounds(PENINSULA, { padding: [6, 6] }); }
 function layout() {
   if (!map) return;
   const W = CHIP_W() + 4, H = CHIP_H + 4;
-  const home = CHIPS.map((c) => map.latLngToContainerPoint([c.lat, c.lon]));
+  const VIS = CHIPS.filter(chipVisible);
+  CHIPS.forEach((c) => { const el = markers[c.id].getElement && markers[c.id].getElement(); if (el) el.classList.toggle('hid', !VIS.includes(c)); });
+  const home = VIS.map((c) => map.latLngToContainerPoint([c.lat, c.lon]));
   const p = home.map((q) => q.clone());
   for (let it = 0; it < 60; it++) {
     let moved = false;
@@ -168,7 +179,7 @@ function layout() {
     if (!moved) break;
   }
   leaders.clearLayers();
-  CHIPS.forEach((c, i) => {
+  VIS.forEach((c, i) => {
     const ll = map.containerPointToLatLng(p[i]);
     markers[c.id].setLatLng(ll);
     if (home[i].distanceTo(p[i]) > 16) {

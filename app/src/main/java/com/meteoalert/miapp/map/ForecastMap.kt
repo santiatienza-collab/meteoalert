@@ -61,6 +61,7 @@ fun ForecastMap(
     communities.dark = dark
     communities.onTap = { id -> onCommunityNow(id) }
     chipsOverlay.selectedId = selectedId
+    chipsOverlay.forceGroup = selectedId?.let { com.meteoalert.miapp.data.ForecastPoints.communityOf(it) }
     chipsOverlay.dark = dark
     chipsOverlay.onTap = { id -> onCommunityNow(id) }
 

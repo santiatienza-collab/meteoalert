@@ -9,7 +9,9 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Overlay
 
 /** Chip de previsión de una comunidad: icono del tiempo + texto (p. ej. «14°» o «18°/9°»). [color] = escala de temperatura. */
-data class ForecastChip(val id: String, val lat: Double, val lon: Double, val iconKey: String, val text: String, val color: Int)
+data class ForecastChip(val id: String, val lat: Double, val lon: Double, val iconKey: String, val text: String, val color: Int,
+    /** Solo se pinta con zoom >= [minZoom] y < [maxZoom] (provincias al acercar; la comunidad desglosada al alejar). */
+    val minZoom: Double = 0.0, val maxZoom: Double = 99.0, val group: String? = null)
 
 /**
  * Un chip por comunidad (icono + temperatura). Declutter: se pintan por prioridad (la seleccionada primero) y, si chocan,
@@ -18,6 +20,8 @@ data class ForecastChip(val id: String, val lat: Double, val lon: Double, val ic
 internal class ForecastChipsOverlay : Overlay() {
     var chips: List<ForecastChip> = emptyList()
     var selectedId: String? = null
+    /** Comunidad elegida: se ven sus provincias (y no su chip de comunidad) a cualquier zoom. */
+    var forceGroup: String? = null
     var dark: Boolean = true
     var onTap: ((String) -> Unit)? = null
 
@@ -41,12 +45,14 @@ internal class ForecastChipsOverlay : Overlay() {
         val bb = map.boundingBox.increaseByScale(1.1f)
         val fg = if (dark) 0xFFFFFFFF.toInt() else 0xFF1B1B1F.toInt()
         val bg = if (dark) 0xF2182430.toInt() else 0xF5FFFFFF.toInt()
-        text.textSize = 12f * dens
-        val icon = 19f * dens
-        val h = 28f * dens
-        val pad = 6f * dens
-        val order = chips.sortedByDescending { it.id == selectedId }
+        text.textSize = 11f * dens
+        val icon = 16f * dens
+        val h = 24f * dens
+        val pad = 5f * dens
+        val zoom = map.zoomLevelDouble
+        val order = chips.filter { if (forceGroup != null && it.group == forceGroup) it.minZoom > 0.0 else zoom >= it.minZoom && zoom < it.maxZoom }.sortedByDescending { it.id == selectedId }
         val placed = ArrayList<Triple<ForecastChip, RectF, Boolean>>()
+        val homes = HashMap<String, Pair<Float, Float>>()
         for (ch in order) {
             if (ch.lat > bb.latNorth || ch.lat < bb.latSouth || ch.lon > bb.lonEast || ch.lon < bb.lonWest) continue
             gp.setCoords(ch.lat, ch.lon); proj.toPixels(gp, pt)
@@ -54,7 +60,6 @@ internal class ForecastChipsOverlay : Overlay() {
             val ax = pt.x.toFloat(); val ay = pt.y.toFloat()
             val cand = arrayOf(
                 0f to 0f, 0f to -h, 0f to h, -w * 0.6f to 0f, w * 0.6f to 0f, -w * 0.6f to -h, w * 0.6f to -h, -w * 0.6f to h, w * 0.6f to h,
-                0f to -2 * h, 0f to 2 * h,
             )
             for ((dx, dy) in cand) {
                 rect.set(ax + dx - w / 2, ay + dy - h / 2, ax + dx + w / 2, ay + dy + h / 2)
@@ -62,11 +67,19 @@ internal class ForecastChipsOverlay : Overlay() {
                 val gap = 2f * dens
                 if (taken.any { it.left - gap < rect.right && it.right + gap > rect.left && it.top - gap < rect.bottom && it.bottom + gap > rect.top }) continue
                 val r = RectF(rect)
-                taken += r; placed += Triple(ch, r, ch.id == selectedId)
+                taken += r; placed += Triple(ch, r, ch.id == selectedId); homes[ch.id] = ax to ay
                 break
             }
         }
         for ((ch, r, sel) in placed) {
+            // Si el chip se ha desplazado de su punto real, una marca lo indica.
+            val (hx, hy) = homes[ch.id] ?: (r.centerX() to r.centerY())
+            if (!r.contains(hx, hy)) {
+                ring.strokeWidth = 1.2f * dens; ring.color = ch.color
+                val ex = hx.coerceIn(r.left, r.right); val ey = hy.coerceIn(r.top, r.bottom)
+                c.drawLine(hx, hy, ex, ey, ring)
+                fill.color = ch.color; c.drawCircle(hx, hy, 3f * dens, fill)
+            }
             fill.color = bg
             c.drawRoundRect(r, r.height() / 2, r.height() / 2, fill)
             ring.strokeWidth = (if (sel) 3f else 2f) * dens
